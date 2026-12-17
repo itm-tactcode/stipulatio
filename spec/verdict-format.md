@@ -1,4 +1,4 @@
-# Stipulatio: signed verdict format, v0.7
+# Stipulatio: signed verdict format, v0.8
 
 **Status:** exploratory draft. Prototype specification, not a standard, with no stability promise.
 
@@ -58,6 +58,8 @@ task_id_hash = "sha256:" + SHA256(JCS({
 
 From v0.7 the preimage also includes `sig_suite` (section 7). Verdicts issued before v0.7, including the vectors in this repository, have no `sig_suite`, and their preimage is the eight-field object without it.
 
+From v0.8, a verdict for an x402 deal also has an `x402` member in the preimage (section 11.5). For any other deal the key is absent, so the preimage is unchanged.
+
 The values are those stored in `_ext.tactcode`, prefixes included; `checks` and `outside_verdict` are those objects as stored.
 
 `_ext` and `_perf` are outside the six-field signature, but `checks` and `outside_verdict` are still covered, because they are inside the `task_id_hash` preimage and `task_id_hash` is signed. Editing `checks`, `passMask`, `payoutBps` or `reasonHash` changes the preimage, and repairing `passMask` and `reasonHash` after editing `checks` does not help. `tier`, `limits_declared` and `runtime` are in the preimage too. Adding a seventh core field would change `receipt_id` and the bytes SAR signs, so a verifier that implements the six-field core would reject the receipt; folding the extension into the preimage keeps the core at six fields.
@@ -82,6 +84,7 @@ A generic SAR verifier treats `task_id_hash` as opaque. It verifies the receipt'
 | `_ext.tactcode.outside_verdict` | The #4324 projection (section 6). |
 | `_ext.tactcode.sig_suite` | v0.7: the signature algorithms used (section 7). |
 | `_ext.tactcode.sigs` | v0.7: optional additional signatures (section 7). |
+| `_ext.tactcode.x402` | v0.8: the x402 binding inputs, present only for an x402 deal (section 11). |
 | `_perf` | Measurements: `verify_ms`, `total_ms`, `spec_bytes`, `output_bytes`, `cpu_ms`, `peak_memory_bytes`, `input_bytes`, `fuel` (null for the JSON checker). Informational only. |
 
 ## 5. Example
@@ -137,17 +140,17 @@ The FAIL vector in [`conformance/v0/verdicts/fail.json`](../conformance/v0/verdi
 | --- | --- | --- | --- |
 | Result | `verdict`: PASS / FAIL / INDETERMINATE | `passMask` + `payoutBps` | SAR `verdict`, plus `passMask` and `payoutBps` in `outside_verdict`. |
 | Task binding | `task_id_hash` (preimage left open) | `paymentInfoHash` | `task_id_hash` defined as in section 3.1. |
-| Contract | not defined | `termsHash` (keccak256 over x402 terms) | `contract_hash` (EXT). `termsHash` is carried as given when the deal is an x402 payment; it is `null` otherwise. |
+| Contract | not defined | `termsHash` (keccak256 over x402 terms) | `contract_hash` (EXT). For an x402 deal, `termsHash` is recomputed and checked, and the terms' `criteriaHash` must equal `contract_hash` (section 11). It is `null` otherwise. |
 | Program | not defined | `criteria.sha256` | `program_hash` (EXT). Note: #4324's `criteria.sha256` hashes the full criteria document, while `program_hash` covers only the `checks` array (see section 2), so the two values differ. |
 | Delivery bytes | not defined | `resultDigest`, `deliverableHash` | `result_digest` (EXT); `resultDigest` and `deliverableHash` are `"0x"` + the same 32 bytes. |
 | Per-check results | not defined | `passMask`, `reasonHash` | `checks` (EXT). Bit k of `passMask` is set when check k passed; the low bit is index 0. The #4324 on-chain type is uint16; the integer here is not truncated. |
-| Payout | none | `payoutBps` | `payoutBps` is 10000 on PASS and 0 otherwise. This is all-or-nothing, which is a valid non-decreasing `payoutBps[]` table. |
-| Payment binding | none | `paymentInfoHash` | `null` unless the deal is an x402 payment. |
+| Payout | none | `payoutBps` | Without x402, `payoutBps` is 10000 on PASS and 0 otherwise. This is all-or-nothing, which is a valid non-decreasing `payoutBps[]` table. For an x402 deal it is `payoutBps[popcount(passMask)]` from the terms (section 11.4). |
+| Payment binding | none | `paymentInfoHash` | `AuthCaptureEscrow.getHash(paymentInfo)` for an x402 deal (section 11); `null` otherwise. |
 | Verifier key | `verifier_kid`, resolved through `.well-known/sar-keys.json` | evaluator address (secp256k1 / ERC-1271) | `verifier_kid`, plus `verifier_pubkey` (EXT). |
 | Signature | Ed25519 over SHA-256 of the JCS core | EIP-712 | SAR's rule. The `outside_verdict` block is a projection, not an EIP-712 signature. |
 | Resources | `_perf` | none | `_perf`, with extra measurement keys. |
 
-Because `paymentInfoHash` and `termsHash` are not populated for non-x402 deals, the `outside_verdict` block is a field-compatible projection rather than a drop-in #4324 verdict.
+For a deal that is not an x402 payment, `paymentInfoHash` and `termsHash` are `null`, so the `outside_verdict` block is a field-compatible projection rather than a drop-in #4324 verdict. For an x402 deal (section 11) every #4324 field is populated, but the block is still signed with Ed25519 over JCS, not EIP-712.
 
 ## 7. Crypto agility (v0.7, specification only)
 
@@ -183,9 +186,16 @@ The signature algorithm is declared inside the signed verdict rather than fixed,
 | The program is ambiguous | INDETERMINATE | `SPEC_AMBIGUOUS` |
 | The verifier ran out of its own time or memory | INDETERMINATE | `EVALUATOR_TIMEOUT` |
 | A re-run disagrees | INDETERMINATE | `CONFLICT` |
+| x402 terms malformed, unknown profile, or a check count or payout table that does not fit | INDETERMINATE | `X402_TERMS_INVALID` (EXT, v0.8) |
+| x402 `termsHash` does not recompute from the terms | INDETERMINATE | `X402_TERMS_HASH_MISMATCH` (EXT, v0.8) |
+| x402 `criteriaHash` is not the contract hash | INDETERMINATE | `X402_CRITERIA_MISMATCH` (EXT, v0.8) |
+| `termsHash` and `saltNonce` do not reproduce `paymentInfo.salt` | INDETERMINATE | `X402_SALT_MISMATCH` (EXT, v0.8) |
+| A `paymentInfo` field is out of range | INDETERMINATE | `X402_PAYMENT_INFO_INVALID` (EXT, v0.8) |
+| A stated `paymentInfoHash` is not `getHash(paymentInfo)` | INDETERMINATE | `X402_PAYMENT_INFO_MISMATCH` (EXT, v0.8) |
 
 - #1195 lists `SPEC_INVALID` as a FAIL code. Pairing it with INDETERMINATE would contradict that table, so an invalid program uses the EXT reason `PROGRAM_INVALID` under INDETERMINATE.
-- `SPEC_MATCH_PARTIAL` is a legal PASS code in #1195 and is not emitted, because payout is all-or-nothing.
+- `SPEC_MATCH_PARTIAL` is a legal PASS code in #1195 and is not emitted. Without x402, payout is all-or-nothing; with x402, a partial result is FAIL / `SPEC_MISMATCH` with the table's `payoutBps` (section 11.4).
+- The `X402_*` codes are INDETERMINATE whatever the check rows say, because the payment binding, not the delivery, failed (section 11.3).
 - #1195 lists no code for a fault inside the verifier, so an unexpected exception is the EXT reason `INTERNAL_ERROR` under INDETERMINATE. It never causes a refund by itself.
 - #1195 asks consumers to treat unknown reason codes as non-fatal.
 - `TIMEOUT` (FAIL: the delivery did not arrive or settle in time) and `EVALUATOR_TIMEOUT` (INDETERMINATE: the verifier ran out of its own budget) are distinct.
@@ -209,6 +219,116 @@ A third party checks a verdict as follows:
 2. Recompute the JCS core and `receipt_id`, and verify `sig` against the verifier's public key. `verifier_pubkey`, if present, must match that key.
 3. Recompute `task_id_hash` from the preimage in section 3.1 and reject the verdict if it differs. From v0.7, the preimage also includes `sig_suite`, and every algorithm in `sig_suite` must verify.
 4. Check `schema_id`, that `library_sha256` matches `name/version`, the `ts` format, that `verifier_kid` is non-empty, and that the (`verdict`, `reason_code`) pair is in the table in section 8.
-5. Check that the check indexes are `0..n-1`, that `passMask` and `reasonHash` match `checks`, and that `payoutBps` is 10000 on PASS and 0 otherwise. PASS requires every check to pass and at least one check. A PASS with a failed row, or a FAIL whose rows all passed, is rejected. A FAIL with no rows is accepted for `OUTPUT_ABSENT` and `TIMEOUT`. INDETERMINATE may have a failed row. Unknown top-level fields and unknown `_ext.tactcode` fields are rejected; from v0.7, `sig_suite` and `sigs` are known `_ext.tactcode` fields. `_perf` is not checked.
+5. Check that the check indexes are `0..n-1`, that `passMask` and `reasonHash` match `checks`, and that `payoutBps` is 10000 on PASS and 0 otherwise (for an x402 deal, see section 11.4). PASS requires every check to pass and at least one check. A PASS with a failed row, or a FAIL whose rows all passed, is rejected. A FAIL with no rows is accepted for `OUTPUT_ABSENT` and `TIMEOUT`. INDETERMINATE may have a failed row. Unknown top-level fields and unknown `_ext.tactcode` fields are rejected; from v0.7, `sig_suite` and `sigs` are known `_ext.tactcode` fields. `_perf` is not checked.
 6. Optionally, if the program is given, check that its `checks` array hashes to `program_hash`. If the contract is given, check that its text hashes to `contract_hash` and that its checks hash to `program_hash`. If the delivered input is given, check that it hashes to `result_digest`.
 7. Optionally, re-run the program on the bytes named by `result_digest` and compare `checks`. This step makes a deterministic verdict checkable rather than merely signed.
+8. From v0.8, if `_ext.tactcode.x402` is present, run the binding checks in section 11.6. If it is absent, `termsHash` and `paymentInfoHash` must be `null`; an `x402` value of `null` is rejected. `x402` is a known `_ext.tactcode` field.
+
+## 11. x402 binding (v0.8)
+
+This section applies when the deal is paid through an x402 `auth-capture` hold that uses the #4324 `outside-verdict` extension with `"binding": "salt-commit-v1"`. For any other deal nothing changes from v0.7. The reference implementation implements this section; the worked vector [`examples/worked-vector-02`](../examples/worked-vector-02/) exercises it.
+
+### 11.1 The `x402` member
+
+An x402 verdict carries `_ext.tactcode.x402` (EXT), an object with exactly these keys:
+
+| Key | Value |
+| --- | --- |
+| `binding` | `"salt-commit-v1"`. |
+| `terms_profile` | Which terms struct and typehashes are used (section 11.2). The only defined profile is `"agentkoin-arbiter-0.3"`. |
+| `terms` | The terms struct of that profile, one key per field. |
+| `saltNonce` | The client's 32 random bytes, `"0x"` + 64 lowercase hex digits. |
+| `paymentInfo` | The 12 fields of the escrow's `PaymentInfo` struct, by their Solidity names. |
+| `chainId` | The EIP-155 chain id, an integer. |
+| `escrow` | The `AuthCaptureEscrow` contract address whose `getHash` defines `paymentInfoHash`. |
+
+Value encoding: an `address` is `"0x"` + 40 hex digits in any case (the ABI word is the 20 bytes, left-padded with zeros). A `bytes32` is `"0x"` + 64 lowercase hex digits. An unsigned integer is a JSON integer, a decimal string, or `"0x"` + lowercase hex, and must fit its declared width. Values that can exceed 2^53 (`maxAmount`, `salt`) should be decimal strings, and the packed `bpsTable` is a hex string, as in the 2026-12-03 bundle. The object is signed as stored, so a verifier hashes it exactly as it appears.
+
+With the member present, `outside_verdict.termsHash` and `outside_verdict.paymentInfoHash` are the recomputed values, as `"0x"` + 64 lowercase hex digits.
+
+### 11.2 Definitions
+
+`keccak256` is Keccak-256 with the original Keccak padding, as in Solidity. It is not NIST SHA3-256. Every field below is a static ABI type, so `abi.encode(...)` is the concatenation of one 32-byte word per value.
+
+**Terms profile `agentkoin-arbiter-0.3`** (the deployed AgentKoin arbiter v0.3, from the 2026-12-03 bundle on #4324 and AgentKoin's `examples/authcapture/terms.base-sepolia.json` at commit `ff23957`):
+
+```text
+TERMS_TYPEHASH = keccak256("AgentKoinTerms(address evaluator,bytes32 criteriaHash,bytes32 scheduleHash,uint8 requiredTotal,uint256 bpsTable,uint48 submitBy,uint32 evalWindow,address submitter)")
+termsHash      = keccak256(abi.encode(TERMS_TYPEHASH, evaluator, criteriaHash, scheduleHash,
+                                      requiredTotal, bpsTable, submitBy, evalWindow, submitter))
+SALT_TYPEHASH  = keccak256("AgentKoinTermsSalt(bytes32 termsHash,uint256 saltNonce)")
+```
+
+`bpsTable` packs the payout table into one `uint256`: entry k, the payout in basis points when k checks pass, is bits 16k to 16k+15. The bundle's `0x27101d4c138809c40000` is `[0, 2500, 5000, 7500, 10000]`.
+
+**`salt-commit-v1`** (#4324, section 3 of the proposal):
+
+```text
+PaymentInfo.salt = uint256(keccak256(abi.encode(SALT_TYPEHASH, termsHash, saltNonce)))
+```
+
+**`paymentInfoHash`** is `AuthCaptureEscrow.getHash(paymentInfo)` (base/commerce-payments, `src/AuthCaptureEscrow.sol` at commit `b748fdd`):
+
+```text
+PAYMENT_INFO_TYPEHASH = keccak256("PaymentInfo(address operator,address payer,address receiver,address token,uint120 maxAmount,uint48 preApprovalExpiry,uint48 authorizationExpiry,uint48 refundExpiry,uint16 minFeeBps,uint16 maxFeeBps,address feeReceiver,uint256 salt)")
+inner           = keccak256(abi.encode(PAYMENT_INFO_TYPEHASH, operator, payer, receiver, token, maxAmount,
+                                       preApprovalExpiry, authorizationExpiry, refundExpiry,
+                                       minFeeBps, maxFeeBps, feeReceiver, salt))
+paymentInfoHash = keccak256(abi.encode(chainId, escrow, inner))
+```
+
+These definitions reproduce all three published values of the 2026-12-03 bundle (`termsHash` `0x3ffc8e05…8afd`, the salt for `saltNonce` = 1, and `paymentInfoHash` `0x6327c7ea…14ee`). The worked vector's verifier checks this as a self-test.
+
+### 11.3 Evaluator checks
+
+Before signing, the evaluator MUST run these checks in order. The first failure decides the reason code.
+
+1. The `x402` object has exactly the keys in section 11.1, `binding` is `salt-commit-v1`, `terms_profile` is known, and every terms field is well formed. Otherwise `X402_TERMS_INVALID`.
+2. `termsHash` recomputes from `terms` and equals the `termsHash` the offer stated. Otherwise `X402_TERMS_HASH_MISMATCH`.
+3. `terms.criteriaHash` equals `"0x"` + the hex digits of `contract_hash`: the signed contract document is the criteria document. Otherwise `X402_CRITERIA_MISMATCH`.
+4. `terms.requiredTotal` equals the number of checks, and `bpsTable` has no bits above entry `requiredTotal`, never decreases, and ends at or below 10000. Otherwise `X402_TERMS_INVALID`.
+5. `termsHash` and `saltNonce` reproduce `paymentInfo.salt` under `salt-commit-v1`. Otherwise `X402_SALT_MISMATCH`.
+6. Every `paymentInfo` field fits its type (otherwise `X402_PAYMENT_INFO_INVALID`), and if the offer or operator stated a `paymentInfoHash`, it equals `getHash(paymentInfo)` (otherwise `X402_PAYMENT_INFO_MISMATCH`).
+
+If any check fails, the verdict is INDETERMINATE with that reason code and confidence 0, `termsHash` and `paymentInfoHash` are `null`, `payoutBps` is 0, and there is no `x402` member. A binding failure never produces PASS or FAIL, matching #4324's rule that the operator must not release funds under terms whose `termsHash` and `saltNonce` do not reproduce the salt.
+
+### 11.4 Payout
+
+With the `x402` member, `payoutBps` follows #4324: `payoutBps = table[popcount(passMask)]`, using the table decoded from `terms.bpsTable`, for PASS and FAIL. It is 0 for INDETERMINATE. PASS still requires every check to pass, so a partial result is a FAIL / `SPEC_MISMATCH` verdict that can carry a non-zero `payoutBps`. Without the member, payout stays all-or-nothing.
+
+### 11.5 Preimage change
+
+With the binding, the `task_id_hash` preimage gains one member, `x402`, whose value is the `x402` object as stored:
+
+```text
+task_id_hash = "sha256:" + SHA256(JCS({
+  checks, contract_hash, limits_declared, outside_verdict,
+  program_hash, result_digest, runtime, tier,
+  x402            // only for an x402 deal
+}))
+```
+
+- `termsHash` and `paymentInfoHash` were already in the preimage through `outside_verdict`. The `x402` member adds the inputs that let a third party recompute them, so the signature covers the terms, the salt nonce and the payment.
+- For a deal that is not an x402 payment, the key is **absent**, not `null`. The preimage is then byte-identical to v0.7, so earlier verdicts, the conformance vectors and worked vector 01 keep their hashes. A verdict with `"x402": null` is rejected.
+- If `sig_suite` (section 7) is also present, both are ordinary members and JCS key order places them.
+
+### 11.6 Verification
+
+A third party adds these steps to section 10: run checks 1 to 6 of section 11.3 on the stored `x402` member, without an offer to compare against. Check that `outside_verdict.termsHash` and `paymentInfoHash` equal the recomputed values and that `payoutBps` follows section 11.4. Without the member, both hashes must be `null`.
+
+### 11.7 Open questions
+
+1. The proposal defines `termsHash` over an `OUTSIDE_VERDICT_TERMS_TYPEHASH` but does not publish its type string. AgentKoin's own terms file says its typehash is "the arbiter's TERMS_TYPEHASH, not a typehash defined by the x402 draft". The only implemented profile is therefore the deployed arbiter's. A profile for the draft's own typehash is reserved until that string exists.
+2. The proposal's `salt-commit-v1` uses `keccak256("x402OutsideVerdictSalt(bytes32 termsHash,uint256 saltNonce)")`, while the deployed arbiter and the bundle use `AgentKoinTermsSalt(...)` under the same binding name. This spec takes the salt typehash from the terms profile.
+3. The proposal's `OutsideVerdict` struct has six fields; the deployed arbiter's type string adds `resultDigest`. This format carries both `deliverableHash` and `resultDigest` and does not sign EIP-712 yet.
+4. The `bpsTable` bit layout is inferred from the bundle's value and AgentKoin's `schedule.json`; the proposal does not state it.
+5. Mapping `criteriaHash` to `contract_hash` is this spec's choice. The proposal's `criteria.sha256` hashes a criteria document, and here the contract document plays that role.
+6. `terms.evaluator` is an EVM address, while this verifier signs with Ed25519, so the address cannot be derived from `verifier_pubkey`. Settling on chain would need an EIP-712 `OutsideVerdict` signed by that address, which is not specified here.
+7. The meaning of the v0.3 `submitter` field and the proposal's "unbound mode" condition (`receiverAuthorizer` and `policy` both zero, which are not `PaymentInfo` fields) are not checked by this binding.
+
+### 11.8 Sources
+
+- x402 #4324 proposal, sections 2, 3 and 5: https://github.com/x402-foundation/x402/issues/4324
+- The 2026-12-03 offline bundle (AgentKoin arbiter v0.3, Base Sepolia): https://github.com/x402-foundation/x402/issues/4324#issuecomment-7391490648 and its correction https://github.com/x402-foundation/x402/issues/4324#issuecomment-7399582780
+- `AuthCaptureEscrow.getHash` and `PAYMENT_INFO_TYPEHASH`: https://github.com/base/commerce-payments/blob/b748fdd7a830a655a19a530edcf2a94b9dc7d25f/src/AuthCaptureEscrow.sol
+- AgentKoin terms and schedule examples: https://github.com/stos-technologies/agentcoin/tree/ff2395710c059cfaa2619b6add52a5a69a7b50bf/examples/authcapture

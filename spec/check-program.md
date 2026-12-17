@@ -1,4 +1,4 @@
-# Stipulatio: check-program specification, v0.7
+# Stipulatio: check-program specification, v0.8
 
 **Status:** exploratory draft. This is a prototype specification, not a standard, and it carries no stability promise. Field names and rules may change.
 
@@ -172,7 +172,7 @@ Data rows are numbered from 0. The header is not a row, and blank lines are not 
 - RFC 6901 unescapes only `~0` (tilde) and `~1` (slash). `~2`, a trailing `~`, and any other character after `~` do not resolve.
 - A cycle that stays on one instance makes the program invalid, including a schema that references itself and a mutual cycle. Applicators that validate the same instance count as the same chain: `allOf`, `anyOf`, `oneOf`, `if`, `then`, `else`, `not` and `dependentSchemas`. A reference that applies to a child value starts a new chain, so a recursive `properties` or `items` schema is allowed.
 - A same-instance `$ref` chain is at most 32 long. Hop 33 makes the program invalid.
-- A missing pointer or any other unresolvable reference makes the program invalid (`SPEC_INVALID` in conformance results), not an internal error.
+- A missing pointer or any other unresolvable reference makes the program invalid (`SPEC_INVALID` in conformance results), not a verifier fault.
 
 ### 5.11 JSON shape
 
@@ -213,7 +213,17 @@ The conformance result format is:
 | v0.5 | `$ref` target must be a schema, cycles rejected, chain depth 32, strict RFC 6901 escapes; unsettled contracts refund at the deadline. |
 | v0.6 | The deadline is passed at the deadline instant. |
 | v0.7 | Crypto agility in the verdict format (`sig_suite`, optional dual signing). No change to check semantics. |
+| v0.8 | x402 binding in the verdict format (`termsHash`, `paymentInfoHash`, `salt-commit-v1`). No change to check semantics. |
 
 ## 8. Conformance
 
 The vectors in [`conformance/v0/`](../conformance/) lock these semantics. See the README there for the file format and case kinds.
+
+## 9. Deals paid through x402 (v0.8)
+
+When the deal is an x402 `auth-capture` payment under the #4324 `outside-verdict` extension, the evaluator also receives the offer's terms, the client's `saltNonce`, the `paymentInfo` struct, the chain id and the escrow address. Those inputs do not change how any check is evaluated. Before signing, the evaluator runs the binding checks in [verdict-format.md, section 11.3](verdict-format.md#113-evaluator-checks). Two of them tie the payment to this program:
+
+- `terms.criteriaHash` must equal the contract hash, so the client's signature commits to the contract that pins this program.
+- `terms.requiredTotal` must equal the number of checks in the program, so `payoutBps[popcount(passMask)]` is defined for every result.
+
+A binding failure gives INDETERMINATE with an `X402_*` reason code, whatever the check results were.
