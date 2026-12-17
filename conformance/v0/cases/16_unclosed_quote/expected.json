@@ -1,0 +1,10 @@
+{
+  "passed": false,
+  "reason_code": "OUTPUT_MALFORMED",
+  "failed_checks": [
+    "parse"
+  ],
+  "first_failure": {
+    "check": "parse"
+  }
+}

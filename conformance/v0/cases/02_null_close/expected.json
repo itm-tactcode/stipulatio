@@ -1,0 +1,13 @@
+{
+  "passed": false,
+  "reason_code": "SPEC_MISMATCH",
+  "failed_checks": [
+    "schema",
+    "null_rate",
+    "row_rules"
+  ],
+  "first_failure": {
+    "check": "schema",
+    "row": 1
+  }
+}

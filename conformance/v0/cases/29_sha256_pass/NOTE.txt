@@ -1,0 +1,1 @@
+v0.1 8.4: sha256 of stored bytes matches expected

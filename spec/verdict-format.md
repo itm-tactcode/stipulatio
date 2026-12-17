@@ -1,0 +1,214 @@
+# Stipulatio: signed verdict format, v0.7
+
+**Status:** exploratory draft. Prototype specification, not a standard, with no stability promise.
+
+A finished check produces one JSON record with three views:
+
+1. a **SAR receipt** (x402 #1195): portable, signed with Ed25519, verifiable offline;
+2. an **`outside_verdict` projection** (x402 #4324): the #4324 field names, not an EIP-712 signature;
+3. a **TactCode extension** `_ext.tactcode`, with the per-check detail.
+
+Fields marked **EXT** are not part of either x402 proposal. Verification needs no network and no chain: there is no secp256k1 key, no `.well-known/sar-keys.json` fetch and no `BuyerAcceptance` record.
+
+## 1. Canonicalization
+
+The signed core, `task_id_hash`, `program_hash` and `reasonHash` use RFC 8785 JCS:
+
+- UTF-8, with no insignificant whitespace.
+- Object keys sorted by UTF-16 code units.
+- Strings keep non-ASCII characters. Control characters use the short JSON escapes or `\u00XX` with uppercase hex. U+2028 and U+2029 are escaped. The solidus is not escaped.
+- Integers are written in full, not rounded to an IEEE double. This is stricter than RFC 8785 for integers outside the safe range, so a large integer does not change its hash when it round-trips through JSON.
+- Floats use the shortest round-trip form, then the ECMAScript window: decimal form when the exponent is from -6 through 20, otherwise scientific form. Integral floats, including `-0`, become integers. NaN and Infinity are rejected.
+- Duplicate keys and nesting deeper than 32 containers are rejected.
+
+## 2. Hashes
+
+| Hash | Definition |
+| --- | --- |
+| `program_hash` | `"sha256:"` + SHA-256 of the JCS of the program's `checks` array only, not the whole program document. Declared limits are bound separately via `limits_declared` in `task_id_hash`. Hashing the full program file will not match. |
+| `contract_hash` | `"sha256:"` + SHA-256 of the contract document text, the same digest both parties sign. This is not a JCS hash. |
+| `result_digest` | `"sha256:"` + the delivery hash. For a single file, the SHA-256 of its bytes. For a directory, the tree hash (section 2.1). A missing delivery uses JSON `null`, not the hash of empty bytes. |
+| `reasonHash` | `"0x"` + SHA-256 of the JCS of `checks` (the per-check rows). |
+
+### 2.1 Directory tree hash
+
+The tree hash is the SHA-256 of the UTF-8 text formed by one line per file, `<relative path>\t<sha256 hex of the file>`, joined with `\n`, with files sorted by relative path (POSIX separators). Hidden files and directories (names starting with a dot), `__pycache__` and `__MACOSX` are skipped, and symlinks and other non-regular files are rejected.
+
+## 3. What is signed
+
+The core is exactly these six fields, and no others:
+
+`task_id_hash`, `verdict`, `confidence`, `reason_code`, `ts`, `verifier_kid`.
+
+- `receipt_id` is `"sha256:"` + the hex SHA-256 of the JCS core.
+- `sig` is the unpadded base64url Ed25519 signature over the raw 32-byte digest, not over the hex text.
+- `sig_alg` is `"Ed25519"`.
+- `ts` is UTC with microseconds and a `Z`, for example `2026-12-15T20:00:00.000000Z`.
+- `confidence` is the integer `1` for PASS or FAIL and `0` for INDETERMINATE.
+
+### 3.1 `task_id_hash` preimage
+
+```text
+task_id_hash = "sha256:" + SHA256(JCS({
+  checks, contract_hash, limits_declared, outside_verdict,
+  program_hash, result_digest, runtime, tier,
+  sig_suite
+}))
+```
+
+From v0.7 the preimage also includes `sig_suite` (section 7). Verdicts issued before v0.7, including the vectors in this repository, have no `sig_suite`, and their preimage is the eight-field object without it.
+
+The values are those stored in `_ext.tactcode`, prefixes included; `checks` and `outside_verdict` are those objects as stored.
+
+`_ext` and `_perf` are outside the six-field signature, but `checks` and `outside_verdict` are still covered, because they are inside the `task_id_hash` preimage and `task_id_hash` is signed. Editing `checks`, `passMask`, `payoutBps` or `reasonHash` changes the preimage, and repairing `passMask` and `reasonHash` after editing `checks` does not help. `tier`, `limits_declared` and `runtime` are in the preimage too. Adding a seventh core field would change `receipt_id` and the bytes SAR signs, so a verifier that implements the six-field core would reject the receipt; folding the extension into the preimage keeps the core at six fields.
+
+`_perf` is not in the preimage. It is the only advisory (unsigned) field, and changing it does not change `receipt_id` or `sig`.
+
+A generic SAR verifier treats `task_id_hash` as opaque. It verifies the receipt's authenticity, but it only detects tampering with `_ext` if it also recomputes this preimage.
+
+## 4. Extension fields (EXT)
+
+| Field | Meaning |
+| --- | --- |
+| `_ext.tactcode.schema_id` | `"tactcode.verdict.v0"`. |
+| `_ext.tactcode.tier` | `"cheap"` for the deterministic library. |
+| `_ext.tactcode.contract_hash` | Contract document hash. |
+| `_ext.tactcode.program_hash` | JCS hash of the `checks` array. |
+| `_ext.tactcode.result_digest` | Delivery hash, using #4324's name. |
+| `_ext.tactcode.checks` | One row per check: `index`, `id`, `type`, `passed`, and optionally `detail`. Indexes are the integers `0..n-1`. |
+| `_ext.tactcode.runtime` | `{ "name": "tactcode-rules", "version": "1.0.0", "library_sha256": ... }`. `library_sha256` is the SHA-256 of the UTF-8 string `name/version`, not a hash of source code. |
+| `_ext.tactcode.limits_declared` | The limits in force for the run, for example `{ "cpu_ms": null, "memory_bytes": null, "input_bytes": 20971520 }`. |
+| `_ext.tactcode.verifier_pubkey` | The Ed25519 public key, hex, so a check does not need `.well-known/sar-keys.json`. |
+| `_ext.tactcode.outside_verdict` | The #4324 projection (section 6). |
+| `_ext.tactcode.sig_suite` | v0.7: the signature algorithms used (section 7). |
+| `_ext.tactcode.sigs` | v0.7: optional additional signatures (section 7). |
+| `_perf` | Measurements: `verify_ms`, `total_ms`, `spec_bytes`, `output_bytes`, `cpu_ms`, `peak_memory_bytes`, `input_bytes`, `fuel` (null for the JSON checker). Informational only. |
+
+## 5. Example
+
+The FAIL vector in [`conformance/v0/verdicts/fail.json`](../conformance/v0/verdicts/fail.json), abbreviated:
+
+```json
+{
+  "receipt_version": "0.1",
+  "receipt_id": "sha256:516a1167dfae5896b5a85a6f6be6b7fe8016a8c1dc1e07a164a1ec24324ce4cc",
+  "task_id_hash": "sha256:4b2928dc59f2b435c98691e461442f0e046f5f00ad9ca8fe2e7d6fd66c644942",
+  "verdict": "FAIL",
+  "confidence": 1,
+  "reason_code": "SPEC_MISMATCH",
+  "ts": "2026-12-15T20:00:00.000000Z",
+  "verifier_kid": "tactcode-verifier-ed25519-01",
+  "sig_alg": "Ed25519",
+  "sig": "<unpadded base64url Ed25519 signature>",
+  "_perf": { "verify_ms": 0, "total_ms": 0, "...": "..." },
+  "_ext": {
+    "tactcode": {
+      "schema_id": "tactcode.verdict.v0",
+      "tier": "cheap",
+      "contract_hash": "sha256:1ef19663a986f74d30653cfd28597c4a0068a510bef4514a9c01363ecad4a0ab",
+      "program_hash": "sha256:5126358912430b6206b5ac8f55d23b184f1431fb5483cb18ef0f167a665147a1",
+      "runtime": { "name": "tactcode-rules", "version": "1.0.0", "library_sha256": "sha256:c277b628cb6e1daed699134f785d16cf9f85fd95e2eb20c9621e75580e63bf39" },
+      "result_digest": "sha256:c6e84382196be6755d67566930e32242b5daa4b55a11f0f6fe33753184000068",
+      "checks": [
+        { "index": 0, "id": "c1", "type": "dataset.schema", "passed": false, "detail": "row 1: None is not of type 'number'" },
+        { "index": 1, "id": "c2", "type": "dataset.row_count", "passed": true }
+      ],
+      "limits_declared": { "cpu_ms": null, "memory_bytes": null, "input_bytes": 20971520 },
+      "verifier_pubkey": "<Ed25519 public key hex>",
+      "outside_verdict": {
+        "paymentInfoHash": null,
+        "termsHash": null,
+        "deliverableHash": "0xc6e84382196be6755d67566930e32242b5daa4b55a11f0f6fe33753184000068",
+        "resultDigest": "0xc6e84382196be6755d67566930e32242b5daa4b55a11f0f6fe33753184000068",
+        "passMask": 18,
+        "payoutBps": 0,
+        "reasonHash": "0xb83206293bfaeccebd7c4857200a94a9eb0c42e09f83c3553f6a068d8a6864dc"
+      }
+    }
+  }
+}
+```
+
+`passMask` 18 = 0b10010: bits 1 and 4 are set, so checks at index 1 and 4 passed.
+
+## 6. Mapping to x402 #1195 and #4324
+
+| Needed | SAR (#1195) | outside-verdict (#4324) | This format |
+| --- | --- | --- | --- |
+| Result | `verdict`: PASS / FAIL / INDETERMINATE | `passMask` + `payoutBps` | SAR `verdict`, plus `passMask` and `payoutBps` in `outside_verdict`. |
+| Task binding | `task_id_hash` (preimage left open) | `paymentInfoHash` | `task_id_hash` defined as in section 3.1. |
+| Contract | not defined | `termsHash` (keccak256 over x402 terms) | `contract_hash` (EXT). `termsHash` is carried as given when the deal is an x402 payment; it is `null` otherwise. |
+| Program | not defined | `criteria.sha256` | `program_hash` (EXT). Note: #4324's `criteria.sha256` hashes the full criteria document, while `program_hash` covers only the `checks` array (see section 2), so the two values differ. |
+| Delivery bytes | not defined | `resultDigest`, `deliverableHash` | `result_digest` (EXT); `resultDigest` and `deliverableHash` are `"0x"` + the same 32 bytes. |
+| Per-check results | not defined | `passMask`, `reasonHash` | `checks` (EXT). Bit k of `passMask` is set when check k passed; the low bit is index 0. The #4324 on-chain type is uint16; the integer here is not truncated. |
+| Payout | none | `payoutBps` | `payoutBps` is 10000 on PASS and 0 otherwise. This is all-or-nothing, which is a valid non-decreasing `payoutBps[]` table. |
+| Payment binding | none | `paymentInfoHash` | `null` unless the deal is an x402 payment. |
+| Verifier key | `verifier_kid`, resolved through `.well-known/sar-keys.json` | evaluator address (secp256k1 / ERC-1271) | `verifier_kid`, plus `verifier_pubkey` (EXT). |
+| Signature | Ed25519 over SHA-256 of the JCS core | EIP-712 | SAR's rule. The `outside_verdict` block is a projection, not an EIP-712 signature. |
+| Resources | `_perf` | none | `_perf`, with extra measurement keys. |
+
+Because `paymentInfoHash` and `termsHash` are not populated for non-x402 deals, the `outside_verdict` block is a field-compatible projection rather than a drop-in #4324 verdict.
+
+## 7. Crypto agility (v0.7, specification only)
+
+The signature algorithm is declared inside the signed verdict rather than fixed, so the format can move to another algorithm without a format break. The current implementation signs with Ed25519 only; the post-quantum option is specified but not implemented.
+
+### 7.1 `sig_suite`
+
+- `_ext.tactcode.sig_suite` (EXT) is an ordered, non-empty list of the algorithm ids the signer used, for example `["Ed25519"]` or `["Ed25519", "ML-DSA-65"]`. From v0.7 it is part of the `task_id_hash` preimage, so it is covered by the SAR core signature. SAR's own `sig_alg` sits outside the signed core, which is why the commitment goes here.
+- Registry: `Ed25519` (RFC 8032), the default and the only one implemented. `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87` (FIPS 204) are reserved; `ML-DSA-65` is the planned default for the post-quantum option.
+- An unknown algorithm id leaves the verdict unverifiable (INDETERMINATE), never PASS.
+- SAR's top-level `sig_alg` and `sig` stay the Ed25519 signature, so plain SAR verifiers keep working.
+- Verdicts issued before v0.7, including the vectors in this repository, do not carry `sig_suite`.
+
+### 7.2 Dual signing (optional)
+
+- Additional signatures go in `_ext.tactcode.sigs`: a list of `{ "alg", "kid", "sig" }`, each signing the same bytes as SAR (the SHA-256 of the JCS core).
+- Because `task_id_hash` commits to `sig_suite`, removing a signature, or listing fewer algorithms than were used, breaks verification (downgrade protection).
+- Every algorithm listed in `sig_suite` MUST verify. A relying party MAY require a policy such as "require ML-DSA" and reject verdicts whose `sig_suite` lacks it.
+- Key discovery: entries in `.well-known/sar-keys.json` gain an `alg` field, and a `kid` is bound to exactly one algorithm.
+
+## 8. Reason codes
+
+| Outcome | `verdict` | `reason_code` |
+| --- | --- | --- |
+| Every check passed | PASS | `SPEC_MATCH` |
+| Any check failed, for a reason not listed below | FAIL | `SPEC_MISMATCH` |
+| No delivery, and the checks did not run | FAIL | `OUTPUT_ABSENT` |
+| The input is unparseable, or over `input_bytes` | FAIL | `OUTPUT_MALFORMED` |
+| Buyer tests timed out | FAIL | `TIMEOUT` |
+| A delivery exists and is refunded at the deadline while still unsettled | FAIL | `TIMEOUT` |
+| The program is invalid, or the run produced no checks | INDETERMINATE | `PROGRAM_INVALID` (EXT) |
+| The checker threw | INDETERMINATE | `INTERNAL_ERROR` (EXT) |
+| The program is ambiguous | INDETERMINATE | `SPEC_AMBIGUOUS` |
+| The verifier ran out of its own time or memory | INDETERMINATE | `EVALUATOR_TIMEOUT` |
+| A re-run disagrees | INDETERMINATE | `CONFLICT` |
+
+- #1195 lists `SPEC_INVALID` as a FAIL code. Pairing it with INDETERMINATE would contradict that table, so an invalid program uses the EXT reason `PROGRAM_INVALID` under INDETERMINATE.
+- `SPEC_MATCH_PARTIAL` is a legal PASS code in #1195 and is not emitted, because payout is all-or-nothing.
+- #1195 lists no code for a fault inside the verifier, so an unexpected exception is the EXT reason `INTERNAL_ERROR` under INDETERMINATE. It never causes a refund by itself.
+- #1195 asks consumers to treat unknown reason codes as non-fatal.
+- `TIMEOUT` (FAIL: the delivery did not arrive or settle in time) and `EVALUATOR_TIMEOUT` (INDETERMINATE: the verifier ran out of its own budget) are distinct.
+
+## 9. Settlement rules reflected in verdicts
+
+The SAR verdict reports what the checks found. Settlement is recorded separately.
+
+- An INDETERMINATE verdict does not move funds before the deadline. The funds stay locked, and either party may run verification again on the same delivery until the deadline. A passing re-run releases the funds.
+- The deadline has passed when the clock is greater than or equal to the deadline. One microsecond earlier, it has not passed.
+- At or after the deadline, an unsettled contract is refunded to the buyer, and a signed verdict is emitted. With no delivery, the verdict is FAIL / `OUTPUT_ABSENT`. With a delivery that was never settled, including after INDETERMINATE, it is FAIL / `TIMEOUT`.
+- A verification that starts at or after the deadline is refused. A verification that started before the deadline and finishes after it can still sign PASS / `SPEC_MATCH` while the funds are refunded because the deadline passed.
+- A second settlement after the contract is released or refunded is refused and returns the stored verdict.
+- Replaying an earlier request returns the original response, plus the contract's current state.
+
+## 10. Verification steps
+
+A third party checks a verdict as follows:
+
+1. `receipt_version` is `"0.1"`, `sig_alg` is `"Ed25519"`, and `verdict` is PASS, FAIL or INDETERMINATE.
+2. Recompute the JCS core and `receipt_id`, and verify `sig` against the verifier's public key. `verifier_pubkey`, if present, must match that key.
+3. Recompute `task_id_hash` from the preimage in section 3.1 and reject the verdict if it differs. From v0.7, the preimage also includes `sig_suite`, and every algorithm in `sig_suite` must verify.
+4. Check `schema_id`, that `library_sha256` matches `name/version`, the `ts` format, that `verifier_kid` is non-empty, and that the (`verdict`, `reason_code`) pair is in the table in section 8.
+5. Check that the check indexes are `0..n-1`, that `passMask` and `reasonHash` match `checks`, and that `payoutBps` is 10000 on PASS and 0 otherwise. PASS requires every check to pass and at least one check. A PASS with a failed row, or a FAIL whose rows all passed, is rejected. A FAIL with no rows is accepted for `OUTPUT_ABSENT` and `TIMEOUT`. INDETERMINATE may have a failed row. Unknown top-level fields and unknown `_ext.tactcode` fields are rejected; from v0.7, `sig_suite` and `sigs` are known `_ext.tactcode` fields. `_perf` is not checked.
+6. Optionally, if the program is given, check that its `checks` array hashes to `program_hash`. If the contract is given, check that its text hashes to `contract_hash` and that its checks hash to `program_hash`. If the delivered input is given, check that it hashes to `result_digest`.
+7. Optionally, re-run the program on the bytes named by `result_digest` and compare `checks`. This step makes a deterministic verdict checkable rather than merely signed.

@@ -1,0 +1,1 @@
+exponent notation is an exact decimal: 1e3 = 1000

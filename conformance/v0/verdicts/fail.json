@@ -1,0 +1,86 @@
+{
+ "receipt_version": "0.1",
+ "receipt_id": "sha256:516a1167dfae5896b5a85a6f6be6b7fe8016a8c1dc1e07a164a1ec24324ce4cc",
+ "task_id_hash": "sha256:4b2928dc59f2b435c98691e461442f0e046f5f00ad9ca8fe2e7d6fd66c644942",
+ "verdict": "FAIL",
+ "confidence": 1,
+ "reason_code": "SPEC_MISMATCH",
+ "ts": "2026-12-15T20:00:00.000000Z",
+ "verifier_kid": "tactcode-verifier-ed25519-01",
+ "sig_alg": "Ed25519",
+ "sig": "aCIDMWc1q8nn4E7k77J9FRuDi9ZsbnC_r817u4DirieW9X8dCVO26jiQNTaFa_wwPHAcTwCqzJLg-2CVvCmJCg",
+ "_perf": {
+  "verify_ms": 0,
+  "total_ms": 0,
+  "spec_bytes": 767,
+  "output_bytes": 110,
+  "cpu_ms": 0,
+  "peak_memory_bytes": 0,
+  "input_bytes": 110,
+  "fuel": null
+ },
+ "_ext": {
+  "tactcode": {
+   "schema_id": "tactcode.verdict.v0",
+   "tier": "cheap",
+   "contract_hash": "sha256:1ef19663a986f74d30653cfd28597c4a0068a510bef4514a9c01363ecad4a0ab",
+   "program_hash": "sha256:5126358912430b6206b5ac8f55d23b184f1431fb5483cb18ef0f167a665147a1",
+   "runtime": {
+    "name": "tactcode-rules",
+    "version": "1.0.0",
+    "library_sha256": "sha256:c277b628cb6e1daed699134f785d16cf9f85fd95e2eb20c9621e75580e63bf39"
+   },
+   "result_digest": "sha256:c6e84382196be6755d67566930e32242b5daa4b55a11f0f6fe33753184000068",
+   "checks": [
+    {
+     "index": 0,
+     "id": "c1",
+     "type": "dataset.schema",
+     "passed": false,
+     "detail": "row 1: None is not of type 'number'"
+    },
+    {
+     "index": 1,
+     "id": "c2",
+     "type": "dataset.row_count",
+     "passed": true
+    },
+    {
+     "index": 2,
+     "id": "c3",
+     "type": "dataset.null_rate",
+     "passed": false,
+     "detail": "null rate exceeded in close"
+    },
+    {
+     "index": 3,
+     "id": "c4",
+     "type": "dataset.row_rules",
+     "passed": false,
+     "detail": "row 1 failed rule high >= max(open, close)"
+    },
+    {
+     "index": 4,
+     "id": "c5",
+     "type": "dataset.sequence_rules",
+     "passed": true
+    }
+   ],
+   "limits_declared": {
+    "cpu_ms": null,
+    "memory_bytes": null,
+    "input_bytes": 20971520
+   },
+   "verifier_pubkey": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+   "outside_verdict": {
+    "paymentInfoHash": null,
+    "termsHash": null,
+    "deliverableHash": "0xc6e84382196be6755d67566930e32242b5daa4b55a11f0f6fe33753184000068",
+    "resultDigest": "0xc6e84382196be6755d67566930e32242b5daa4b55a11f0f6fe33753184000068",
+    "passMask": 18,
+    "payoutBps": 0,
+    "reasonHash": "0xb83206293bfaeccebd7c4857200a94a9eb0c42e09f83c3553f6a068d8a6864dc"
+   }
+  }
+ }
+}

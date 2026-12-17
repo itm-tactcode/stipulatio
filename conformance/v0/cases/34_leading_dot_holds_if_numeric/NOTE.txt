@@ -1,0 +1,1 @@
+v0.1 8.1: .5 in open; open >= 0 holds only if .5 is read as 0.5. v0.1: .5 is text, so row_rules fails.

@@ -1,0 +1,10 @@
+{
+  "passed": false,
+  "reason_code": "SPEC_MISMATCH",
+  "failed_checks": [
+    "sha256"
+  ],
+  "first_failure": {
+    "check": "sha256"
+  }
+}

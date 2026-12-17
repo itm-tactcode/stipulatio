@@ -1,0 +1,1 @@
+CRLF line ends and no final newline

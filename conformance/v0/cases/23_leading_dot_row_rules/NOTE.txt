@@ -1,0 +1,1 @@
+v0.1 8.1: .5 in close, used by high >= max(open, close); fails like NaN in case 08

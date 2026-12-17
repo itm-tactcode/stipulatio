@@ -1,0 +1,1 @@
+trailing blank line is ignored

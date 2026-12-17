@@ -1,0 +1,1 @@
+v0.1 8.5: max_null_rate 0.0000025 rounds half-up to 3 per million; 1 null in 400,000 closes = 2.5 per million passes null_rate. Half-even would give 2 and fail null_rate. The empty close still fails schema and row_rules.

@@ -1,0 +1,7 @@
+{
+  "passed": false,
+  "reason_code": "validation_error",
+  "failed_checks": [],
+  "first_failure": null,
+  "message": "invalid JSON number"
+}

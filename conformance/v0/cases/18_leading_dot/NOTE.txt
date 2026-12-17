@@ -1,0 +1,1 @@
+.5 lacks a leading digit. Under v0.1 it is text in row rules too, so schema and row_rules both fail. The v0 expectation is expected.v0.json.

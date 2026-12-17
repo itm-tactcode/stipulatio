@@ -1,0 +1,127 @@
+{
+  "program_format": "tactcode-rules/1",
+  "input": {
+    "kind": "file",
+    "media_type": "text/csv",
+    "filename": "ohlcv.csv"
+  },
+  "checks": [
+    {
+      "id": "c1",
+      "type": "dataset.schema",
+      "params": {
+        "format": "csv",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "close": {
+              "$ref": "#/$defs/n0"
+            }
+          },
+          "$defs": {
+            "n0": {
+              "$ref": "#/$defs/n1"
+            },
+            "n1": {
+              "$ref": "#/$defs/n2"
+            },
+            "n2": {
+              "$ref": "#/$defs/n3"
+            },
+            "n3": {
+              "$ref": "#/$defs/n4"
+            },
+            "n4": {
+              "$ref": "#/$defs/n5"
+            },
+            "n5": {
+              "$ref": "#/$defs/n6"
+            },
+            "n6": {
+              "$ref": "#/$defs/n7"
+            },
+            "n7": {
+              "$ref": "#/$defs/n8"
+            },
+            "n8": {
+              "$ref": "#/$defs/n9"
+            },
+            "n9": {
+              "$ref": "#/$defs/n10"
+            },
+            "n10": {
+              "$ref": "#/$defs/n11"
+            },
+            "n11": {
+              "$ref": "#/$defs/n12"
+            },
+            "n12": {
+              "$ref": "#/$defs/n13"
+            },
+            "n13": {
+              "$ref": "#/$defs/n14"
+            },
+            "n14": {
+              "$ref": "#/$defs/n15"
+            },
+            "n15": {
+              "$ref": "#/$defs/n16"
+            },
+            "n16": {
+              "$ref": "#/$defs/n17"
+            },
+            "n17": {
+              "$ref": "#/$defs/n18"
+            },
+            "n18": {
+              "$ref": "#/$defs/n19"
+            },
+            "n19": {
+              "$ref": "#/$defs/n20"
+            },
+            "n20": {
+              "$ref": "#/$defs/n21"
+            },
+            "n21": {
+              "$ref": "#/$defs/n22"
+            },
+            "n22": {
+              "$ref": "#/$defs/n23"
+            },
+            "n23": {
+              "$ref": "#/$defs/n24"
+            },
+            "n24": {
+              "$ref": "#/$defs/n25"
+            },
+            "n25": {
+              "$ref": "#/$defs/n26"
+            },
+            "n26": {
+              "$ref": "#/$defs/n27"
+            },
+            "n27": {
+              "$ref": "#/$defs/n28"
+            },
+            "n28": {
+              "$ref": "#/$defs/n29"
+            },
+            "n29": {
+              "$ref": "#/$defs/n30"
+            },
+            "n30": {
+              "$ref": "#/$defs/n31"
+            },
+            "n31": {
+              "$ref": "#/$defs/n32"
+            },
+            "n32": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "combine": "all"
+}

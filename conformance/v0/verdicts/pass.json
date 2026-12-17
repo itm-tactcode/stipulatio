@@ -1,0 +1,83 @@
+{
+ "receipt_version": "0.1",
+ "receipt_id": "sha256:04ce00330c25aab2f18b0f7bb08b095717dca254f770dbca02bf1b73f683a61a",
+ "task_id_hash": "sha256:709f3acd4c3c01f49b1ed44da9fe7e1f5b2f58333903f1bd8e3b072152697d79",
+ "verdict": "PASS",
+ "confidence": 1,
+ "reason_code": "SPEC_MATCH",
+ "ts": "2026-12-15T20:00:00.000000Z",
+ "verifier_kid": "tactcode-verifier-ed25519-01",
+ "sig_alg": "Ed25519",
+ "sig": "MuDDWaP8bXfmx6tGtIOnOMFUHdBTlL0cE90kvEB5hh3PbIVqoS43EN2mUbMV8CuP_uNdeZTuW_gJzzlgxQAIAA",
+ "_perf": {
+  "verify_ms": 0,
+  "total_ms": 0,
+  "spec_bytes": 767,
+  "output_bytes": 112,
+  "cpu_ms": 0,
+  "peak_memory_bytes": 0,
+  "input_bytes": 112,
+  "fuel": null
+ },
+ "_ext": {
+  "tactcode": {
+   "schema_id": "tactcode.verdict.v0",
+   "tier": "cheap",
+   "contract_hash": "sha256:fdf053c0c344679a98ecceea5b5d295f700be988e0b96652c0da6e5233826393",
+   "program_hash": "sha256:5126358912430b6206b5ac8f55d23b184f1431fb5483cb18ef0f167a665147a1",
+   "runtime": {
+    "name": "tactcode-rules",
+    "version": "1.0.0",
+    "library_sha256": "sha256:c277b628cb6e1daed699134f785d16cf9f85fd95e2eb20c9621e75580e63bf39"
+   },
+   "result_digest": "sha256:b3a4b44788c0bf6e55ffc808a188d7ec8740de47c45ea30566b65880caa8082b",
+   "checks": [
+    {
+     "index": 0,
+     "id": "c1",
+     "type": "dataset.schema",
+     "passed": true
+    },
+    {
+     "index": 1,
+     "id": "c2",
+     "type": "dataset.row_count",
+     "passed": true
+    },
+    {
+     "index": 2,
+     "id": "c3",
+     "type": "dataset.null_rate",
+     "passed": true
+    },
+    {
+     "index": 3,
+     "id": "c4",
+     "type": "dataset.row_rules",
+     "passed": true
+    },
+    {
+     "index": 4,
+     "id": "c5",
+     "type": "dataset.sequence_rules",
+     "passed": true
+    }
+   ],
+   "limits_declared": {
+    "cpu_ms": null,
+    "memory_bytes": null,
+    "input_bytes": 20971520
+   },
+   "verifier_pubkey": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+   "outside_verdict": {
+    "paymentInfoHash": null,
+    "termsHash": null,
+    "deliverableHash": "0xb3a4b44788c0bf6e55ffc808a188d7ec8740de47c45ea30566b65880caa8082b",
+    "resultDigest": "0xb3a4b44788c0bf6e55ffc808a188d7ec8740de47c45ea30566b65880caa8082b",
+    "passMask": 31,
+    "payoutBps": 10000,
+    "reasonHash": "0x2c389e3bccfd7b2ed48d393006047bd144a65b42a77d94f5eee140dc48b912d8"
+   }
+  }
+ }
+}

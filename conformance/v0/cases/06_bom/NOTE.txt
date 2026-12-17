@@ -1,0 +1,1 @@
+leading UTF-8 BOM is stripped

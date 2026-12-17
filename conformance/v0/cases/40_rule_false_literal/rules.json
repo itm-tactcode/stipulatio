@@ -1,0 +1,16 @@
+{
+  "program_format": "tactcode-rules/1",
+  "input": {"kind": "file", "media_type": "text/csv", "filename": "ohlcv.csv"},
+  "checks": [
+    {
+      "id": "c1",
+      "type": "dataset.schema",
+      "params": {
+        "format": "csv",
+        "schema": {"type": "object", "properties": {"close": {"type": "number"}}}
+      }
+    },
+    {"id": "c4", "type": "dataset.row_rules", "params": {"rules": ["False"]}}
+  ],
+  "combine": "all"
+}

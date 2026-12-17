@@ -1,0 +1,10 @@
+{
+  "passed": false,
+  "reason_code": "SPEC_MISMATCH",
+  "failed_checks": [
+    "row_count"
+  ],
+  "first_failure": {
+    "check": "row_count"
+  }
+}

@@ -1,0 +1,1 @@
+close 0.30 equals the literal 0.3 exactly

@@ -1,0 +1,20 @@
+{
+  "program_format": "tactcode-rules/1",
+  "input": {"kind": "file", "media_type": "text/csv", "filename": "cell.csv"},
+  "checks": [
+    {
+      "id": "c1",
+      "type": "dataset.schema",
+      "params": {
+        "format": "csv",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cell"],
+          "properties": {"cell": {"type": "string", "pattern": "^(a+)+$"}}
+        }
+      }
+    }
+  ],
+  "combine": "all"
+}
