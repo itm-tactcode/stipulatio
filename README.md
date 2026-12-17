@@ -7,6 +7,7 @@ A buyer commits to a check program before funds lock: deterministic JSON-rule an
 - [`spec/check-program.md`](spec/check-program.md): the program format, declared limits and pinned evaluation semantics (v0.7).
 - [`spec/verdict-format.md`](spec/verdict-format.md): the signed verdict format, including the `task_id_hash` preimage, reason codes and crypto agility.
 - [`conformance/`](conformance/): conformance vectors (programs, inputs and expected results).
+- [`examples/worked-vector-01/`](examples/worked-vector-01/): one worked vector with the delivered bytes, the pinned program, expected values, the signed verdict, and a standalone verifier.
 
 **Status:** prototype. This is exploratory work, not production software, and it comes with no stability promise.
 

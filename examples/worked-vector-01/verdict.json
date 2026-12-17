@@ -1,0 +1,84 @@
+{
+  "receipt_version": "0.1",
+  "receipt_id": "sha256:8b03ad07e12342cb8512993e5d25bed06d313d29d9062a634defe0db1e8442a8",
+  "task_id_hash": "sha256:49b92fe35f3142a86133aba462c1e04216d4c7eed1f3cc0a376629dddbf39072",
+  "verdict": "FAIL",
+  "confidence": 1,
+  "reason_code": "SPEC_MISMATCH",
+  "ts": "2026-12-16T20:00:00.000000Z",
+  "verifier_kid": "stipulatio-worked-vector-ed25519-01",
+  "sig_alg": "Ed25519",
+  "sig": "1cXjl06ffRiH5IV0WRPEQlKBFcGRB3qof-DWqH0s_XzpsmSfAkE06c6-NUbEskUvguJf3mX21zGLN32eYbiQDw",
+  "_perf": {
+    "verify_ms": 0,
+    "total_ms": 0,
+    "spec_bytes": 768,
+    "output_bytes": 257,
+    "cpu_ms": 0,
+    "peak_memory_bytes": 0,
+    "input_bytes": 257,
+    "fuel": null
+  },
+  "_ext": {
+    "tactcode": {
+      "schema_id": "tactcode.verdict.v0",
+      "tier": "cheap",
+      "contract_hash": "sha256:0ba38aa425adc9545bf4cfca096c728286c5298fecd3af58b1f474015fccfd42",
+      "program_hash": "sha256:3a1ceb5082bf5d1ae396ac5f7bfc580c6481b273fc9086fd1d465553cc608bf7",
+      "runtime": {
+        "name": "tactcode-rules",
+        "version": "1.0.0",
+        "library_sha256": "sha256:c277b628cb6e1daed699134f785d16cf9f85fd95e2eb20c9621e75580e63bf39"
+      },
+      "result_digest": "sha256:092abdfaf24cf07c50ee7e2abbdf8424316e3c559ca3dafd49d63a33f3d40b63",
+      "checks": [
+        {
+          "index": 0,
+          "id": "c1",
+          "type": "dataset.schema",
+          "passed": true
+        },
+        {
+          "index": 1,
+          "id": "c2",
+          "type": "dataset.row_count",
+          "passed": true
+        },
+        {
+          "index": 2,
+          "id": "c3",
+          "type": "dataset.null_rate",
+          "passed": true
+        },
+        {
+          "index": 3,
+          "id": "c4",
+          "type": "dataset.row_rules",
+          "passed": false,
+          "detail": "row 2 failed rule low <= min(open, close)"
+        },
+        {
+          "index": 4,
+          "id": "c5",
+          "type": "dataset.sequence_rules",
+          "passed": true
+        }
+      ],
+      "limits_declared": {
+        "cpu_ms": null,
+        "memory_bytes": null,
+        "input_bytes": 20971520
+      },
+      "verifier_pubkey": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+      "outside_verdict": {
+        "paymentInfoHash": null,
+        "termsHash": null,
+        "deliverableHash": "0x092abdfaf24cf07c50ee7e2abbdf8424316e3c559ca3dafd49d63a33f3d40b63",
+        "resultDigest": "0x092abdfaf24cf07c50ee7e2abbdf8424316e3c559ca3dafd49d63a33f3d40b63",
+        "passMask": 23,
+        "payoutBps": 0,
+        "reasonHash": "0x0655f56908d282ecf13282acaa88266b58e91a5aeffa1006807707e041d6e7cd"
+      }
+    }
+  }
+}
