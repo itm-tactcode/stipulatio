@@ -13,7 +13,7 @@ The delivery is five rows of daily price data. Four checks pass and one fails: i
 | `expected.json` | The expected values listed below. |
 | `verdict.json` | The signed verdict: a SAR-style receipt (#1195) plus the `_ext.tactcode` extension and the `outside_verdict` block (#4324). |
 | `contract.txt` | The contract document both parties sign, 2655 bytes. Its SHA-256 is `contract_hash`, and its terms pin the same checks as `program.json`. |
-| `verify.py` | Standalone verifier: Python 3.9+ standard library plus `cryptography`. It imports nothing else. |
+| `verify.py` | Standalone verifier: Python 3.9+ standard library plus `cryptography`. It imports nothing else. It checks this one vector only, against the files here; it is not a general verifier for other verdicts. |
 
 **Changed after first publication:** the first version of this vector did not include the contract document. It is now included as `contract.txt`, and its first line is `stipulatio ricardian contract`. That line is part of the hashed bytes, so `contract_hash`, `task_id_hash`, `receipt_id` and `sig` changed. `result_digest`, `program_hash`, `passMask`, `reasonHash` and the verdict did not. The earlier values were `contract_hash` sha256:0ba38aa425adc9545bf4cfca096c728286c5298fecd3af58b1f474015fccfd42, `task_id_hash` sha256:49b92fe35f3142a86133aba462c1e04216d4c7eed1f3cc0a376629dddbf39072 and `receipt_id` sha256:8b03ad07e12342cb8512993e5d25bed06d313d29d9062a634defe0db1e8442a8.
 

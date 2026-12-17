@@ -51,12 +51,11 @@ The core is exactly these six fields, and no others:
 ```text
 task_id_hash = "sha256:" + SHA256(JCS({
   checks, contract_hash, limits_declared, outside_verdict,
-  program_hash, result_digest, runtime, tier,
-  sig_suite
+  program_hash, result_digest, runtime, tier
 }))
 ```
 
-From v0.7 the preimage also includes `sig_suite` (section 7). Verdicts issued before v0.7, including the vectors in this repository, have no `sig_suite`, and their preimage is the eight-field object without it.
+This eight-field object is the preimage the reference implementation and every vector in this repository use. `sig_suite` (section 7) is a v0.7 specification-only extension that is not implemented. If it is ever emitted, it is added as a ninth member, `"sig_suite": [...]`, in the same way the v0.8 `x402` member is added, and a verdict without it keeps the eight-field preimage.
 
 From v0.8, a verdict for an x402 deal also has an `x402` member in the preimage (section 11.5). For any other deal the key is absent, so the preimage is unchanged.
 
@@ -217,9 +216,9 @@ A third party checks a verdict as follows:
 
 1. `receipt_version` is `"0.1"`, `sig_alg` is `"Ed25519"`, and `verdict` is PASS, FAIL or INDETERMINATE.
 2. Recompute the JCS core and `receipt_id`, and verify `sig` against the verifier's public key. `verifier_pubkey`, if present, must match that key.
-3. Recompute `task_id_hash` from the preimage in section 3.1 and reject the verdict if it differs. From v0.7, the preimage also includes `sig_suite`, and every algorithm in `sig_suite` must verify.
+3. Recompute `task_id_hash` from the preimage in section 3.1 and reject the verdict if it differs. If `sig_suite` is present, it is part of the preimage, and every algorithm in `sig_suite` must verify.
 4. Check `schema_id`, that `library_sha256` matches `name/version`, the `ts` format, that `verifier_kid` is non-empty, and that the (`verdict`, `reason_code`) pair is in the table in section 8.
-5. Check that the check indexes are `0..n-1`, that `passMask` and `reasonHash` match `checks`, and that `payoutBps` is 10000 on PASS and 0 otherwise (for an x402 deal, see section 11.4). PASS requires every check to pass and at least one check. A PASS with a failed row, or a FAIL whose rows all passed, is rejected. A FAIL with no rows is accepted for `OUTPUT_ABSENT` and `TIMEOUT`. INDETERMINATE may have a failed row. Unknown top-level fields and unknown `_ext.tactcode` fields are rejected; from v0.7, `sig_suite` and `sigs` are known `_ext.tactcode` fields. `_perf` is not checked.
+5. Check that the check indexes are `0..n-1`, that `passMask` and `reasonHash` match `checks`, and that `payoutBps` is 10000 on PASS and 0 otherwise (for an x402 deal, see section 11.4). PASS requires every check to pass and at least one check. A PASS with a failed row, or a FAIL whose rows all passed, is rejected. A FAIL with no rows is accepted for `OUTPUT_ABSENT` and `TIMEOUT`. INDETERMINATE may have any rows, including rows that all passed, when its reason is `EVALUATOR_TIMEOUT`, `CONFLICT`, `SPEC_AMBIGUOUS`, `NOT_EVALUATED` or an `X402_*` code (section 11.3), because those reasons describe the evaluator or the payment binding, not the delivery. Unknown top-level fields and unknown `_ext.tactcode` fields are rejected; from v0.7, `sig_suite` and `sigs` are known `_ext.tactcode` fields. `_perf` is not checked.
 6. Optionally, if the program is given, check that its `checks` array hashes to `program_hash`. If the contract is given, check that its text hashes to `contract_hash` and that its checks hash to `program_hash`. If the delivered input is given, check that it hashes to `result_digest`.
 7. Optionally, re-run the program on the bytes named by `result_digest` and compare `checks`. This step makes a deterministic verdict checkable rather than merely signed.
 8. From v0.8, if `_ext.tactcode.x402` is present, run the binding checks in section 11.6. If it is absent, `termsHash` and `paymentInfoHash` must be `null`; an `x402` value of `null` is rejected. `x402` is a known `_ext.tactcode` field.
@@ -286,15 +285,21 @@ Before signing, the evaluator MUST run these checks in order. The first failure 
 1. The `x402` object has exactly the keys in section 11.1, `binding` is `salt-commit-v1`, `terms_profile` is known, and every terms field is well formed. Otherwise `X402_TERMS_INVALID`.
 2. `termsHash` recomputes from `terms` and equals the `termsHash` the offer stated. Otherwise `X402_TERMS_HASH_MISMATCH`.
 3. `terms.criteriaHash` equals `"0x"` + the hex digits of `contract_hash`: the signed contract document is the criteria document. Otherwise `X402_CRITERIA_MISMATCH`.
-4. `terms.requiredTotal` equals the number of checks, and `bpsTable` has no bits above entry `requiredTotal`, never decreases, and ends at or below 10000. Otherwise `X402_TERMS_INVALID`.
+4. `terms.requiredTotal` equals the number of checks **in the program** (the contract's pinned `checks` array), whatever rows the verdict has, and `bpsTable` has no bits above entry `requiredTotal`, never decreases, and ends at or below 10000. Otherwise `X402_TERMS_INVALID`.
 5. `termsHash` and `saltNonce` reproduce `paymentInfo.salt` under `salt-commit-v1`. Otherwise `X402_SALT_MISMATCH`.
-6. Every `paymentInfo` field fits its type (otherwise `X402_PAYMENT_INFO_INVALID`), and if the offer or operator stated a `paymentInfoHash`, it equals `getHash(paymentInfo)` (otherwise `X402_PAYMENT_INFO_MISMATCH`).
+6. Every `paymentInfo` field fits its type (otherwise `X402_PAYMENT_INFO_INVALID`). The evaluator MUST compare `getHash(paymentInfo)` with the `paymentInfoHash` of the payment being evaluated, taken from the operator's record of the authorized hold (otherwise `X402_PAYMENT_INFO_MISMATCH`). It MUST also check that `chainId` and `escrow` are the chain and escrow of that hold (otherwise `X402_PAYMENT_INFO_MISMATCH`).
 
-If any check fails, the verdict is INDETERMINATE with that reason code and confidence 0, `termsHash` and `paymentInfoHash` are `null`, `payoutBps` is 0, and there is no `x402` member. A binding failure never produces PASS or FAIL, matching #4324's rule that the operator must not release funds under terms whose `termsHash` and `saltNonce` do not reproduce the salt.
+The salt commits to `termsHash` and `saltNonce` only. It does not commit to the payer, receiver, token, amount, fees or expiries in `paymentInfo`. Step 6 is what ties the verdict to one payment; without it, a `paymentInfo` with a different receiver or amount, but the same salt, passes every other check.
+
+If any check fails, the verdict is INDETERMINATE with that reason code and confidence 0, `termsHash` and `paymentInfoHash` are `null`, `payoutBps` is 0, and there is no `x402` member. These checks do not depend on the verdict's check rows. A verdict with no rows, such as FAIL / `OUTPUT_ABSENT` for no delivery or FAIL / `TIMEOUT` for a deadline refund, keeps that outcome and reason when the binding is valid, and carries the `x402` member.
+
+A binding failure never produces PASS or FAIL, matching #4324's rule that the operator must not release funds under terms whose `termsHash` and `saltNonce` do not reproduce the salt.
 
 ### 11.4 Payout
 
-With the `x402` member, `payoutBps` follows #4324: `payoutBps = table[popcount(passMask)]`, using the table decoded from `terms.bpsTable`, for PASS and FAIL. It is 0 for INDETERMINATE. PASS still requires every check to pass, so a partial result is a FAIL / `SPEC_MISMATCH` verdict that can carry a non-zero `payoutBps`. Without the member, payout stays all-or-nothing.
+With the `x402` member, `payoutBps` follows #4324: `payoutBps = table[popcount(passMask)]`, using the table decoded from `terms.bpsTable`, for PASS and FAIL. It is 0 for INDETERMINATE.
+
+The pass count is counted over the program's checks, because `requiredTotal` is the number of checks in the program. The rows are one per program check, in program order, when their ids equal the program's check ids in order. Otherwise the rows are not the program's checks: there are none (no delivery, or a deadline refund before evaluation), or they are a parse or file failure, or per-assertion rows. In that case no program check passed as a row, the pass count is 0, and `payoutBps` is `table[0]` for PASS and FAIL. PASS still requires every check to pass, so a partial result is a FAIL / `SPEC_MISMATCH` verdict that can carry a non-zero `payoutBps`. Without the member, payout stays all-or-nothing.
 
 ### 11.5 Preimage change
 
@@ -314,7 +319,9 @@ task_id_hash = "sha256:" + SHA256(JCS({
 
 ### 11.6 Verification
 
-A third party adds these steps to section 10: run checks 1 to 6 of section 11.3 on the stored `x402` member, without an offer to compare against. Check that `outside_verdict.termsHash` and `paymentInfoHash` equal the recomputed values and that `payoutBps` follows section 11.4. Without the member, both hashes must be `null`.
+A third party adds these steps to section 10: run checks 1 to 6 of section 11.3 on the stored `x402` member, without an offer to compare against. For step 4 of section 11.3, `requiredTotal` is compared with the number of checks in the program or in the contract's terms when either is given. When neither is given, it is compared with the number of rows if there are rows. A verdict with no rows, verified without the program or the contract, leaves `requiredTotal` unchecked. Check that `outside_verdict.termsHash` and `paymentInfoHash` equal the recomputed values and that `payoutBps` follows section 11.4. Without the member, both hashes must be `null`.
+
+A settler, operator or verifier that relies on an x402 verdict MUST compare the verdict's `paymentInfoHash` with `AuthCaptureEscrow.getHash` of the `PaymentInfo` of the payment being settled, and MUST check that the stored `chainId` and `escrow` equal that payment's chain and escrow contract. A valid signature and a valid binding show that the verdict describes *some* payment with the committed salt. They do not show that it describes the payment being settled, because the salt does not commit to the payer, receiver, token or amount, and a correctly signed verdict from another chain or escrow verifies on its own.
 
 ### 11.7 Open questions
 

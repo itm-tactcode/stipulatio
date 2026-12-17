@@ -224,6 +224,6 @@ The vectors in [`conformance/v0/`](../conformance/) lock these semantics. See th
 When the deal is an x402 `auth-capture` payment under the #4324 `outside-verdict` extension, the evaluator also receives the offer's terms, the client's `saltNonce`, the `paymentInfo` struct, the chain id and the escrow address. Those inputs do not change how any check is evaluated. Before signing, the evaluator runs the binding checks in [verdict-format.md, section 11.3](verdict-format.md#113-evaluator-checks). Two of them tie the payment to this program:
 
 - `terms.criteriaHash` must equal the contract hash, so the client's signature commits to the contract that pins this program.
-- `terms.requiredTotal` must equal the number of checks in the program, so `payoutBps[popcount(passMask)]` is defined for every result.
+- `terms.requiredTotal` must equal the number of checks in the program (its `checks` array), whatever rows the verdict has. A verdict with no rows, such as no delivery or a deadline refund, is compared the same way. Rows that are not one per program check, such as per-assertion rows, do not change `requiredTotal`; for payout they count as no program check passed (verdict-format.md, section 11.4).
 
 A binding failure gives INDETERMINATE with an `X402_*` reason code, whatever the check results were.

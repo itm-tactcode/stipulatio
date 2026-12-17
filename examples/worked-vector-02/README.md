@@ -19,7 +19,7 @@ All addresses are test values on Base Sepolia (chain 84532). The operator is the
 | `payment-info.json` | The chain id, the escrow address and the `PaymentInfo` struct, including the committed `salt`. |
 | `expected.json` | The expected values below. |
 | `verdict.json` | The signed verdict, with the `_ext.tactcode.x402` member. |
-| `verify.py` | Standalone verifier: Python 3.9+ standard library plus `cryptography`. keccak256 is vendored in the file as pure Python; it needs no other package. |
+| `verify.py` | Standalone verifier: Python 3.9+ standard library plus `cryptography`. keccak256 is vendored in the file as pure Python; it needs no other package. It checks this one vector only, against the files here; it is not a general verifier for other verdicts. |
 
 ## Expected values
 
@@ -151,7 +151,7 @@ paymentInfoHash = 0x5bf8b19c431bd9baabdb550c928519de9f4afc7da55de8820d133c6cdc38
 
 ### 6. `payoutBps`
 
-`requiredTotal` is 5, the number of checks. All five passed, so `popcount(passMask)` is 5 and `payoutBps` is entry 5 of the table, 10000.
+`requiredTotal` is 5, the number of checks in the program. In this vector the five rows are exactly those five checks, so counting passed rows gives the same number. All five passed, so `popcount(passMask)` is 5 and `payoutBps` is entry 5 of the table, 10000.
 
 ### 7. `task_id_hash`, with the `x402` member
 

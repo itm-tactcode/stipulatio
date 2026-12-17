@@ -16,6 +16,9 @@ Requires Python 3.9+ and the `cryptography` package:
     python3 -m pip install cryptography
     python3 verify.py
 Exit status 0 if every check passes, 1 otherwise.
+This script checks this one vector only. It compares against the files and
+expected values in this directory, and it is not a general verifier for
+other Stipulatio verdicts.
 """
 import base64
 import hashlib
