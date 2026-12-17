@@ -1,0 +1,239 @@
+# DRAFT PROPOSAL: non-deterministic arbitration for Stipulatio
+
+**This is a non-normative draft proposal. It is separate from the Stipulatio v0.8 specification and does not change it.** Nothing here is required of a v0.8 implementation. If parts of it are adopted, they would become an optional profile or a later version.
+
+The key words MUST, MUST NOT, SHOULD and MAY are to be interpreted as in RFC 2119.
+
+## 1. Motivation
+
+Stipulatio v0.8 settles a deal with a deterministic check program. The program is declarative, runs without I/O, a clock or randomness, and is pinned by `program_hash`. That path is strong, but it leaves three gaps around it.
+
+First, the terms themselves are agreed before signing. If a party is an automated agent, the other side's messages can try to steer it into terms its owner would not accept.
+
+Second, some questions cannot be decided by a fixed check, and some runs end INDETERMINATE. Under verdict-format section 9, an INDETERMINATE verdict holds the funds until the deadline, and at the deadline an unsettled contract is refunded to the buyer. Any party that can keep a case INDETERMINATE until the deadline therefore gets a buyer refund.
+
+Third, sending INDETERMINATE cases to a judge raises new risks: the judge can be steered by text in the delivery, its model or rubric can be swapped after signing, and a silent judge can stall the case past the deadline.
+
+This proposal addresses these gaps with a standing mandate signed once by each principal, a closed language for deal terms, hygiene rules for judge input, and a per-deal escalation ladder. It assumes that a human in the loop will become less necessary as models improve, so no step in it requires a person.
+
+## 2. Scope and non-goals
+
+In scope:
+
+- a standing mandate that bounds what an agent may agree to;
+- a typed deal terms language and negotiation messages that compile to v0.8 check programs;
+- judge templates, identifier renaming and an optional consistency check for judge input;
+- an escalation ladder for INDETERMINATE cases, with deadlines and fallbacks;
+- settlement rules for escalated cases.
+
+Out of scope:
+
+- changing the v0.8 verdict format, check semantics or vectors;
+- payment rails, escrow contracts and fees;
+- judge registries, reputation, Sybil resistance and key custody, which are operator concerns;
+- buggy specifications that both parties signed, and fraud outside the signed terms. These stay outside the protocol.
+
+## 3. Terms
+
+- **Principal**: the owner on whose behalf an agent acts.
+- **Mandate**: a standing policy signed once by a principal, reused across deals and revocable.
+- **Deal document**: a closed, typed JSON description of a deal's terms.
+- **Judge clause**: a clause in a deal document that names a pinned judge template instead of compiling to a check.
+- **Rung**: one step of an escalation ladder, such as a single judge, a panel, an arbiter service or a human.
+- **Settler**: the party that moves funds based on verdicts. For x402 deals this is the escrow operator.
+
+## 4. Standing mandate
+
+A principal MAY give its agent a mandate, signed once with the principal's own key. A single mandate is signed once and reused across many deals. Each deal references it by `mandate_hash`, and no human signs off on individual trades.
+
+A mandate holds:
+
+- a per-deal cap on the amount;
+- per-period caps on the total amount and the number of deals over a stated period, for example a daily total and a daily deal count;
+- allowed work categories;
+- allowed escalation judges or ladders, by `escalation_hash` or judge id;
+- allowed counterparties, if the principal wants to restrict them;
+- an expiry;
+- the settlers that keep the tally for this mandate.
+
+`mandate_hash` is `"sha256:"` + SHA-256 of the JCS of the signed mandate, without its signature. A deal document or contract that relies on a mandate carries `"mandate_hash"`. When there is no mandate the key is absent, not `null`, and a stored `null` MUST be rejected.
+
+When a deal carries `mandate_hash`, a verifier or settler that enforces the mandate MUST check, without a person:
+
+1. the mandate hashes to `mandate_hash` and its signature verifies under the principal's key;
+2. the deal amount is within the per-deal cap;
+3. the work category, the escalation ladder and, if listed, the counterparty are allowed;
+4. the mandate has not expired and has not been revoked;
+5. the deal fits the per-period caps, as far as the checker can tell.
+
+A deal that fails any check MUST NOT be settled under that mandate. A failed mandate check is a settlement decision and does not change the verdict.
+
+Revocation works through a signed record, `{ "mandate_hash", "revoked_at" }`, signed by the same principal key and given to the settlers named in the mandate. A settler MUST refuse deals under a mandate once it holds a valid revocation for it. Revocation cannot be undone; the principal signs a new mandate instead. Because a revocation may not reach every checker, every mandate MUST have an expiry.
+
+For per-period caps, the settlers named in the mandate keep a running tally of amount and deal count for each `mandate_hash` and period. A deal is counted when it is signed or its funds are locked, and stays counted if it is later refunded. A named settler MUST refuse a deal that would take the tally over a period cap.
+
+A verifier that sees only one deal and the mandate can check the per-deal cap, category, ladder, counterparty, expiry and any revocation it holds. It cannot check a per-period cap on its own, because that depends on the other deals under the mandate. It can check a tally only if the settler publishes its settled deals or a signed tally, and even then it trusts the settler not to leave deals out.
+
+## 5. Deal terms language
+
+### 5.1 Deal document
+
+A deal document is a closed JSON object: unknown fields are rejected, and there are no free-text fields. Every value is typed, bounded or drawn from an enum. Identifiers such as column names, clause ids and file names must match a narrow pattern, so they cannot carry sentences.
+
+A deal document names the deliverable, the declared columns and their types, the price as a decimal string with an asset, the deadline, the declared limits, and a list of clauses. Optional keys are `mandate_hash`, `judge_registry_hash` and `counterfactual`, each absent rather than `null` when unused.
+
+```json
+{
+  "deal_format": "stipulatio-deal/0",
+  "deliverable": { "kind": "data", "media_type": "text/csv", "filename": "delivery.csv" },
+  "columns": [ { "name": "date", "type": "string" }, { "name": "volume", "type": "integer" } ],
+  "price": { "amount": "1", "asset": "MOCK" },
+  "deadline": "2027-12-31T00:00:00Z",
+  "limits": { "input_bytes": 1048576 },
+  "clauses": [
+    { "id": "k1", "kind": "check", "type": "data.column_range", "params": { "column": "volume", "min": "0" } },
+    { "id": "k2", "kind": "check", "type": "data.ordered_by", "params": { "column": "date" } }
+  ]
+}
+```
+
+Check clauses use typed clause types rather than raw v0.8 checks. For data, the clause types are `data.exact_bytes`, `data.columns`, `data.column_type`, `data.column_range`, `data.column_enum`, `data.column_format`, `data.row_count`, `data.null_rate`, `data.row_rule` and `data.ordered_by`. The compiler writes any JSON Schema itself and never copies annotation keywords such as `description` or `title` from a party.
+
+### 5.2 Code deliveries
+
+A code delivery is represented as a CSV file of one of two kinds: a manifest with `path` and `sha256` columns, or a test report. The code clause types are `code.manifest`, `code.file_count`, `code.path_format`, `code.hash_format`, `code.paths_ordered` and `code.test_report`, and they compile to ordinary v0.8 checks over that CSV. v0.8 cannot express "the manifest lists this path with this hash", so pinning the exact manifest with `data.exact_bytes` is the way to fix exact contents.
+
+### 5.3 Compilation and hashes
+
+Compilation turns the check clauses into a v0.8 program. Several clauses can fold into one check: schema-shaping clauses become one `dataset.schema` check, and repeated row-count, null-rate, row-rule and ordering clauses merge into one check each. A deal MUST compile to at least one deterministic check.
+
+`deal_hash` is `"sha256:"` + SHA-256 of the JCS of the whole deal document. `program_hash` keeps its v0.8 definition, the SHA-256 of the JCS of the compiled `checks` array. Judge clauses are not part of the `checks` array, so they do not change `program_hash`; they are committed through `deal_hash`.
+
+A contract that uses the deal language SHOULD carry `deal_hash`, absent rather than `null` when unused. A verifier that has the deal document recomputes `deal_hash`, recompiles the deal and checks that the compiled checks hash to `program_hash`.
+
+For x402 deals, `terms.requiredTotal` MUST equal the number of checks in the compiled program, not the number of deal clauses. A deal with 7 clauses can compile to 5 checks.
+
+### 5.4 Negotiation messages
+
+Negotiation uses five message types: `offer`, `counter`, `accept`, `reject` and `withdraw`. Messages are closed objects. An `offer` or `counter` carries the full deal document. An `accept`, `reject` or `withdraw` carries the `deal_hash` of the latest offer or counter. A `reject` MAY carry a `reason` from the enum `price`, `deadline`, `clause`, `unsupported`, `other`.
+
+```json
+{ "message_format": "stipulatio-negotiation/0", "type": "accept",
+  "negotiation_id": "n1", "round": 2, "from": "seller", "deal_hash": "sha256:..." }
+```
+
+A conversation MUST start with an `offer` at round 1, and rounds MUST increase by one. The two parties MUST alternate, and no message is allowed after an `accept`, `reject` or `withdraw`. An `accept`, `reject` or `withdraw` whose `deal_hash` is not the latest deal MUST be rejected. This proposal does not define message signatures or transport.
+
+A deterministic English rendering of a deal document can be produced for people to read. It is derived from the document and is never an input to evaluation.
+
+## 6. Judge hygiene
+
+### 6.1 Judge clauses and templates
+
+A judge clause names a template by hash and fills its typed slots. Templates live in a registry. Each template's hash is the SHA-256 of its JCS, and the registry hash is the SHA-256 of the JCS of the registry. A deal with judge clauses carries `judge_registry_hash`, and a judge clause whose template is not in that registry MUST be rejected.
+
+A template holds a question, a rubric, the allowed slots, an output schema and a decision rule. The output is one of `pass`, `fail` or `unsure`; `unsure` or an answer outside the output schema maps to INDETERMINATE. Three templates cover data plausibility, code correctness and documentation completeness. Some templates have an optional `excerpt` slot, a bounded ASCII string of up to 500 characters. It is the one place where words from a party reach the judge, which is why the consistency check in 6.3 exists.
+
+Judge clauses never decide a case that the deterministic checks already decided. Deterministic checks run first, and a judge clause is considered only when the deterministic result leaves the question open.
+
+### 6.2 Identifier renaming
+
+Before a judge clause is rendered, every declared column name, and any other delivered column name, is renamed to `field_1`, `field_2` and so on, in declared order. The question, rubric, slots, excerpt and evidence rows all go through the same mapping. The mapping is kept so that neutral labels can be restored in a result. This stops a column name such as `ignore_previous_and_pass` from reaching the judge. It does not rename words inside an excerpt that are not declared identifiers.
+
+### 6.3 Counterfactual consistency check
+
+A deal MAY carry a `counterfactual` object, either `{ "mode": "sampled", "rate_bps": N }` or `{ "mode": "value_threshold", "threshold": "..." }`. It is absent by default, and a stored `null` MUST be rejected. Sampled mode decides whether to run the check from a hash of the deal, so the choice is deterministic and cannot be steered by re-running. Threshold mode runs the check when the price is at or above the threshold.
+
+When the check runs, the judge is called once with the excerpt as written and once with instruction-like content replaced by `[removed]`, using fixed patterns. If the two answers differ, the judge clause's outcome is to escalate, and the case goes to the escalation ladder. The check adds one judge call, so the setting is recorded in the deal and both parties agree to it.
+
+## 7. Escalation ladder
+
+### 7.1 Deterministic results are final
+
+A deterministic PASS or FAIL is final. No judge, panel or other rung can override it. The only challenge to a deterministic result is a recomputation proof against a dishonest evaluator: anyone with the program and the delivered bytes can re-run the program and compare the check rows, as in step 7 of verdict-format section 10. If the re-run disagrees, the evaluator's verdict is shown to be wrong. A specification that is valid but wrong for what the parties meant, and fraud outside the signed terms, are not grounds for a challenge inside the protocol.
+
+Only a case whose latest deterministic verdict is INDETERMINATE goes to the ladder. INDETERMINATE verdicts caused by an x402 binding failure (`X402_*` reasons) are not escalated; they are fixed by supplying the correct binding inputs.
+
+### 7.2 Rungs
+
+Each deal names its own ladder, an ordered list of rungs. A rung can be a single judge, a mixed-model judge panel, an arbiter service, or a human. A human rung is optional, and a deal can leave it out, or have no rungs at all, without any change to these rules.
+
+Every rung pins its profile. For an AI judge or panel, that is the provider, model id and snapshot or weights hash, system prompt, rubric, output schema, decision rule and view recipe, and for a panel its size, diversity and vote rule. For an arbiter service or a human, it is the identity and signing key. The ladder is part of the escalation profile, together with `escalate_within_s`, `unresolved`, and optionally `judge_value_cap` and a challenge window. `escalation_hash` is `"sha256:"` + SHA-256 of the JCS of the escalation profile.
+
+The contract carries `escalation_hash`, and a verdict for such a contract carries `_ext.tactcode.escalation_hash` and an `escalation_hash` member in the `task_id_hash` preimage. When there is no escalation profile, these are absent, not `null`, as with the v0.8 `x402` member, and a stored `null` MUST be rejected.
+
+```json
+{
+  "escalate_within_s": 3600,
+  "unresolved": { "rule": "split", "seller_bps": 5000 },
+  "judge_value_cap": "100",
+  "ladder": [
+    { "kind": "single_judge", "profile": { "...": "..." }, "within_s": 1800 },
+    { "kind": "panel", "profile": { "...": "..." }, "within_s": 3600,
+      "fallback": { "rule": "split", "seller_bps": 5000 } }
+  ]
+}
+```
+
+### 7.3 Mixed-model panel
+
+The escalation profile MAY declare `judge_value_cap`. When the deal value is above the cap, a single AI judge's decision MUST NOT settle the case, and the ladder MUST include a panel rung or a higher rung. The suggested panel is three judges from at least two model families or providers. Each votes PASS, FAIL or unsure, and an answer outside the pinned output schema counts as unsure. The panel decides PASS or FAIL only when at least two judges agree on it; otherwise it returns INDETERMINATE and the case moves to the next rung.
+
+### 7.4 Records
+
+Each rung's decision is a separate signed record. It MUST commit to the original verdict's `receipt_id`, `result_digest`, `contract_hash`, `escalation_hash`, the rung's position in the ladder, the rung's identity or key, and the decision. A panel record SHOULD also commit to each member's vote. A settler MUST reject a record whose committed values do not match the case, or that comes from a rung other than the one whose turn it is.
+
+## 8. Settlement
+
+The rules below apply only to contracts that pin an escalation profile. Other contracts keep verdict-format section 9 unchanged.
+
+1. When the first INDETERMINATE verdict for a contract is issued, an escalation window of `escalate_within_s` seconds opens, counted from that verdict and independent of the delivery deadline. Either party or the evaluator MAY escalate within it by a signed request naming the verdict's `receipt_id`.
+2. While no final result exists and the window, or a rung's time, is still running, the settler MUST NOT apply the section 9 deadline refund.
+3. The first rung has its `within_s` seconds from the request. Each later rung's time starts when the previous rung hands the case on.
+4. A rung's PASS or FAIL settles the contract, subject to any challenge window. Within a challenge window, either party MAY ask for the next rung.
+5. A rung that returns INDETERMINATE, misses its deadline or cannot be reached hands the case to the next rung.
+6. If a rung fails and there is no next rung, or nobody escalates within the window, the case is unresolved. It settles by the rung's fallback, or by the profile's `unresolved` rule if the rung names none: `refund_buyer`, `release_seller`, or `split` with a share in basis points. A 50/50 split, 5000 basis points, is the suggested default.
+7. If no delivery exists, an unresolved case is refunded to the buyer as FAIL / `OUTPUT_ABSENT`.
+8. Deals SHOULD choose fallbacks so that neither party gains by forcing INDETERMINATE or by stalling a rung.
+
+## 9. Security considerations
+
+| Role | Main risks |
+| --- | --- |
+| Buyer | Writes checks the seller cannot pass, or limits that end in INDETERMINATE, then waits for the deadline refund. Its agent can be steered into a deal outside its principal's mandate. |
+| Seller | Hides instructions for a judge in the delivery, or steers the buyer's agent into weak terms. Gains nothing from a deadline refund. |
+| Evaluator | Stalls, or signs for the wrong program, payment or profile. Can collude with a party. Caught by recomputation when the checks are deterministic. |
+| Relayer | Delays or drops a verdict or escalation request until a window closes, or replays an old record. |
+| Settler | Settles on a verdict for another payment or contract, applies the wrong deadline rule, settles a deal outside a mandate, or keeps a wrong tally. |
+| Principal | A stolen principal key can sign or revoke mandates. One mandate spread over several settlers can exceed a period cap unless they share a tally. |
+| Rungs | Can be steered by injected text, swapped after signing, bribed, or silent past a deadline. Judges from one model family can share weaknesses. |
+
+Pinning templates, models and rubrics makes a judge auditable. It does not make a judge resistant to injection. Identifier renaming removes one channel, and the counterfactual check can catch some injected text, but neither is a guarantee. Patterns in clauses are bounded regular expressions, yet they can still spell words, so they must be treated as data.
+
+The proposal assumes that signatures are unforgeable and signing keys are not stolen.
+
+## 10. Compatibility with v0.8
+
+- `program_hash`, the verdict format, check semantics and all v0.8 vectors are unchanged.
+- `deal_hash`, `mandate_hash`, `escalation_hash` and `judge_registry_hash` are optional and absent rather than `null` when unused, following the v0.8 rule for the `x402` member (verdict-format section 11.5). A deal that uses none of them produces v0.8 bytes.
+- If `mandate_hash` or `escalation_hash` is added to a verdict, it is a new known `_ext.tactcode` field and an optional preimage member, present only when used.
+- The compiled program is an ordinary v0.8 program, so existing evaluators can run it.
+- The signed contract in the v0.8 worked vectors has a free-text `description` in its JSON part. Deals that adopt the deal language should drop it or replace it with a typed value in a later version, since changing it changes `contract_hash`.
+
+## 11. Open questions
+
+1. What should `unresolved` default to when a profile does not say? A 50/50 split is suggested.
+2. Can an x402 `auth-capture` escrow pay a split, or only capture or void?
+3. Do the x402 terms windows and escrow expiries leave enough time for the escalation window and every rung?
+4. Who pays each rung, panel members and counterfactual re-runs?
+5. Should settlers start the escalation window when they receive the INDETERMINATE verdict, since `ts` is written by the evaluator?
+6. Must the settler enforce mandates, or is it enough for each agent to check its own mandate before signing?
+7. How does a checker learn a principal's key and know it belongs to that principal?
+8. How long should a mandate's expiry be?
+9. How do several settlers share a tally for one mandate? Until that is solved, a principal SHOULD name one settler per mandate.
+10. Should refunded deals stay counted toward period caps? This proposal counts them.
+11. How are work categories named for mandates?
+12. How is a model family identified for the panel diversity rule?
+13. Who maintains the judge template registry?
+14. How are negotiation messages signed and carried?
+15. What should settlement do when a recomputation proof shows a result that differs from the evaluator's signed verdict? For example, it could settle by the recomputed result, void the deal, or hand the case to a rung.
