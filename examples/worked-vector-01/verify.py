@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Standalone verifier for Stipulatio worked vector 01.
 
-Recomputes every hash in the vector from the files in this directory and
-verifies the Ed25519 signature. It does not re-run the check program; it
-checks that the signed verdict is bound to the program, the delivered
-bytes and the per-check results.
+Recomputes every hash in the vector from the files in this directory,
+including contract_hash from contract.txt, and verifies the Ed25519
+signature. It does not re-run the check program; it checks that the signed
+verdict is bound to the contract, the program, the delivered bytes and the
+per-check results.
 
 Requires Python 3.9+ and the `cryptography` package:
     python3 -m pip install cryptography
@@ -66,6 +67,14 @@ def sha256_hex(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def contract_terms(text):
+    """The contract document is: header, "\n---\n", prose, "\n---\n", JSON terms, "\n"."""
+    parts = text.split("\n---\n")
+    if len(parts) != 3 or not parts[0].startswith("stipulatio ricardian contract\n"):
+        raise ValueError("not a contract document in canonical form")
+    return json.loads(parts[2])
+
+
 def main():
     program = json.loads((HERE / "program.json").read_text(encoding="utf-8"))
     delivery = (HERE / "delivery.csv").read_bytes()
@@ -83,6 +92,17 @@ def main():
           result_digest == ext["result_digest"] == expected["result_digest"], result_digest)
     check("outside_verdict.resultDigest / deliverableHash = 0x + result_digest",
           outside["resultDigest"] == outside["deliverableHash"] == "0x" + result_digest[7:])
+
+    contract_text = (HERE / "contract.txt").read_bytes()
+    contract_hash = "sha256:" + sha256_hex(contract_text)
+    check("contract_hash = SHA-256(contract.txt bytes)",
+          contract_hash == ext["contract_hash"] == expected["contract_hash"], contract_hash)
+    try:
+        cterms = contract_terms(contract_text.decode("utf-8"))
+        ok = "sha256:" + sha256_hex(jcs(cterms["checks"]).encode("utf-8")) == program_hash
+    except (ValueError, KeyError):
+        ok = False
+    check("the contract's terms pin the same checks (program_hash)", ok)
 
     rows = ext["checks"]
     check("check rows are indexed 0..n-1 in program order",
@@ -104,11 +124,12 @@ def main():
     check("verdict and reason_code follow the check rows",
           (verdict["verdict"], verdict["reason_code"]) == want == (expected["verdict"], expected["reason_code"]),
           f"{verdict['verdict']} / {verdict['reason_code']}")
+
     payout = 10000 if verdict["verdict"] == "PASS" else 0
-    check("payoutBps is 10000 on PASS, else 0",
+    check("payoutBps is 10000 on PASS, else 0 (no x402 binding)",
           outside["payoutBps"] == payout == expected["payoutBps"], str(outside["payoutBps"]))
-    check("contract_hash matches expected.json",
-          ext["contract_hash"] == expected["contract_hash"], ext["contract_hash"])
+    check("not an x402 deal: no x402 member, paymentInfoHash and termsHash are null",
+          "x402" not in ext and outside["paymentInfoHash"] is None and outside["termsHash"] is None)
 
     preimage = {k: ext[k] for k in PREIMAGE_FIELDS}
     task = "sha256:" + sha256_hex(jcs(preimage).encode("utf-8"))

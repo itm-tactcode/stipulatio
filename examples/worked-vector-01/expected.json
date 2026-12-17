@@ -3,13 +3,13 @@
   "reason_code": "SPEC_MISMATCH",
   "result_digest": "sha256:092abdfaf24cf07c50ee7e2abbdf8424316e3c559ca3dafd49d63a33f3d40b63",
   "program_hash": "sha256:3a1ceb5082bf5d1ae396ac5f7bfc580c6481b273fc9086fd1d465553cc608bf7",
-  "contract_hash": "sha256:0ba38aa425adc9545bf4cfca096c728286c5298fecd3af58b1f474015fccfd42",
+  "contract_hash": "sha256:f9695ada689f86690bca215ed2abbadf268f87352d72a07faaf55ee1a193d030",
   "passMask": 23,
   "passMask_binary": "0b10111",
   "reasonHash": "0x0655f56908d282ecf13282acaa88266b58e91a5aeffa1006807707e041d6e7cd",
   "payoutBps": 0,
-  "task_id_hash": "sha256:49b92fe35f3142a86133aba462c1e04216d4c7eed1f3cc0a376629dddbf39072",
-  "receipt_id": "sha256:8b03ad07e12342cb8512993e5d25bed06d313d29d9062a634defe0db1e8442a8",
+  "task_id_hash": "sha256:c850bc7c3d34ef9686944f0cd74fdcc0f5f4051a834826fd7e72fe6276645068",
+  "receipt_id": "sha256:d1882732cc9a803c349d47fefc5af53630b19afba61ee1f91294eaa34daca647",
   "verifier_pubkey": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
   "checks": [
     {

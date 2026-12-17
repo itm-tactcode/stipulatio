@@ -1,14 +1,14 @@
 {
   "receipt_version": "0.1",
-  "receipt_id": "sha256:8b03ad07e12342cb8512993e5d25bed06d313d29d9062a634defe0db1e8442a8",
-  "task_id_hash": "sha256:49b92fe35f3142a86133aba462c1e04216d4c7eed1f3cc0a376629dddbf39072",
+  "receipt_id": "sha256:d1882732cc9a803c349d47fefc5af53630b19afba61ee1f91294eaa34daca647",
+  "task_id_hash": "sha256:c850bc7c3d34ef9686944f0cd74fdcc0f5f4051a834826fd7e72fe6276645068",
   "verdict": "FAIL",
   "confidence": 1,
   "reason_code": "SPEC_MISMATCH",
   "ts": "2026-12-16T20:00:00.000000Z",
   "verifier_kid": "stipulatio-worked-vector-ed25519-01",
   "sig_alg": "Ed25519",
-  "sig": "1cXjl06ffRiH5IV0WRPEQlKBFcGRB3qof-DWqH0s_XzpsmSfAkE06c6-NUbEskUvguJf3mX21zGLN32eYbiQDw",
+  "sig": "jHSG0fhUtrI8A1m7rwjjvfhCUcHyxldXG-T6ixwQBnZ7xoGTrL5uOfx3j3zaf9tRi8gWg1TwCiB1ZmPYm_nLCQ",
   "_perf": {
     "verify_ms": 0,
     "total_ms": 0,
@@ -23,7 +23,7 @@
     "tactcode": {
       "schema_id": "tactcode.verdict.v0",
       "tier": "cheap",
-      "contract_hash": "sha256:0ba38aa425adc9545bf4cfca096c728286c5298fecd3af58b1f474015fccfd42",
+      "contract_hash": "sha256:f9695ada689f86690bca215ed2abbadf268f87352d72a07faaf55ee1a193d030",
       "program_hash": "sha256:3a1ceb5082bf5d1ae396ac5f7bfc580c6481b273fc9086fd1d465553cc608bf7",
       "runtime": {
         "name": "tactcode-rules",
