@@ -1,0 +1,14 @@
+{
+  "terms_profile": "agentkoin-arbiter-0.3",
+  "terms": {
+    "evaluator": "0x4444444444444444444444444444444444444444",
+    "criteriaHash": "0x8fcc04f743cdeb48bd0380121f035d45d5c553a7edcb6126a9e3a3b44cff6408",
+    "scheduleHash": "0x86889842186f8b2b260890aae769ea02bfe824c5d2701eeed83a9591d4884a75",
+    "requiredTotal": 5,
+    "bpsTable": "0x27101f4017700fa007d00000",
+    "submitBy": 1798761600,
+    "evalWindow": 21600,
+    "submitter": "0x3333333333333333333333333333333333333333"
+  },
+  "termsHash": "0xdb1a06c849e4fc9f37b5c1c2a792a84529b1b0311b06a5f6a0abe9fbef9bb642"
+}

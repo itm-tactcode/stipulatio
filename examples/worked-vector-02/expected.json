@@ -1,0 +1,44 @@
+{
+  "verdict": "PASS",
+  "reason_code": "SPEC_MATCH",
+  "result_digest": "sha256:dd7f266e001a7837a018b09f84e76cbb8084d782af58da2539ed0d913d160468",
+  "program_hash": "sha256:3a1ceb5082bf5d1ae396ac5f7bfc580c6481b273fc9086fd1d465553cc608bf7",
+  "contract_hash": "sha256:8fcc04f743cdeb48bd0380121f035d45d5c553a7edcb6126a9e3a3b44cff6408",
+  "passMask": 31,
+  "passMask_binary": "0b11111",
+  "reasonHash": "0x2c389e3bccfd7b2ed48d393006047bd144a65b42a77d94f5eee140dc48b912d8",
+  "payoutBps": 10000,
+  "termsHash": "0xdb1a06c849e4fc9f37b5c1c2a792a84529b1b0311b06a5f6a0abe9fbef9bb642",
+  "salt": "92815732960216977270931440048587602220184285575342719250322819630206082814802",
+  "paymentInfoHash": "0x5bf8b19c431bd9baabdb550c928519de9f4afc7da55de8820d133c6cdc3813b2",
+  "task_id_hash": "sha256:6692a0ff5699b660d2c16611ad51edccff0e681dccbdedc490ded5132a523d00",
+  "receipt_id": "sha256:4e2c6f95c11cf74903d21faf3381277e5f4abdd3c922c5aad656659da007baf3",
+  "verifier_pubkey": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+  "checks": [
+    {
+      "index": 0,
+      "id": "c1",
+      "passed": true
+    },
+    {
+      "index": 1,
+      "id": "c2",
+      "passed": true
+    },
+    {
+      "index": 2,
+      "id": "c3",
+      "passed": true
+    },
+    {
+      "index": 3,
+      "id": "c4",
+      "passed": true
+    },
+    {
+      "index": 4,
+      "id": "c5",
+      "passed": true
+    }
+  ]
+}
