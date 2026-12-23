@@ -190,6 +190,7 @@ The signature algorithm is declared inside the signed verdict rather than fixed,
 | x402 `criteriaHash` is not the contract hash | INDETERMINATE | `X402_CRITERIA_MISMATCH` (EXT, v0.8) |
 | `termsHash` and `saltNonce` do not reproduce `paymentInfo.salt` | INDETERMINATE | `X402_SALT_MISMATCH` (EXT, v0.8) |
 | A `paymentInfo` field is out of range | INDETERMINATE | `X402_PAYMENT_INFO_INVALID` (EXT, v0.8) |
+| JSON input: evidence the program names is absent, and no check failed (draft, check-program.md section 10.8) | INDETERMINATE | `MISSING_EVIDENCE` (EXT) |
 | A stated `paymentInfoHash` is not `getHash(paymentInfo)` | INDETERMINATE | `X402_PAYMENT_INFO_MISMATCH` (EXT, v0.8) |
 
 - #1195 lists `SPEC_INVALID` as a FAIL code. Pairing it with INDETERMINATE would contradict that table, so an invalid program uses the EXT reason `PROGRAM_INVALID` under INDETERMINATE.

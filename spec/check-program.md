@@ -214,6 +214,7 @@ The conformance result format is:
 | v0.6 | The deadline is passed at the deadline instant. |
 | v0.7 | Crypto agility in the verdict format (`sig_suite`, optional dual signing). No change to check semantics. |
 | v0.8 | x402 binding in the verdict format (`termsHash`, `paymentInfoHash`, `salt-commit-v1`). No change to check semantics. |
+| draft | JSON input (section 10): `application/json` input, `json.*` checks, stored-bytes and JCS hash rules, `MISSING_EVIDENCE`. No change to CSV input. |
 
 ## 8. Conformance
 
@@ -227,3 +228,140 @@ When the deal is an x402 `auth-capture` payment under the #4324 `outside-verdict
 - `terms.requiredTotal` must equal the number of checks in the program (its `checks` array), whatever rows the verdict has. A verdict with no rows, such as no delivery or a deadline refund, is compared the same way. Rows that are not one per program check, such as per-assertion rows, do not change `requiredTotal`; for payout they count as no program check passed (verdict-format.md, section 11.4).
 
 A binding failure gives INDETERMINATE with an `X402_*` reason code, whatever the check results were.
+
+## 10. JSON input (draft)
+
+**Status:** draft addition, not yet part of a numbered pin. It adds an input kind for JSON deliverables. It does not change any rule in sections 1 to 9: a program whose `input.media_type` is `text/csv` is evaluated exactly as in v0.8, and the conformance vectors and worked vectors 01 and 02 keep their results.
+
+### 10.1 Program document
+
+A JSON-input program uses the v0.8 program document with `input` set to `{ "kind": "file", "media_type": "application/json" }`, optionally with `filename`. `program_format` stays `"tactcode-rules/1"`, `combine` stays `"all"`, and `limits` keeps the meaning of section 4. `program_hash` is unchanged: `"sha256:"` + SHA-256 of the JCS of the `checks` array.
+
+```json
+{
+  "program_format": "tactcode-rules/1",
+  "input": { "kind": "file", "media_type": "application/json" },
+  "checks": [
+    { "id": "fields", "type": "json.required", "params": { "paths": ["/status", "/translation"] } },
+    { "id": "status", "type": "json.equals", "params": { "path": "/status", "equals": "ok" } },
+    { "id": "digest", "type": "json.sha256", "params": { "equals": "0x8f52..." } },
+    { "id": "binding", "type": "json.request_hash", "params": { "path": "/requestHash", "equals": "0x1d48..." } }
+  ],
+  "combine": "all"
+}
+```
+
+The library is closed and declarative, as in section 1: no I/O, no clock, no randomness, no author-controlled loops. A JSON check never reads another file, a URL or a clock.
+
+### 10.2 Input document
+
+- The input MUST be valid UTF-8. One leading UTF-8 BOM is allowed and removed before parsing.
+- The input MUST be one JSON text (RFC 8259). Duplicate object keys, `NaN`, `Infinity`, `-Infinity`, trailing data, lone surrogates, and nesting deeper than 32 containers make it malformed.
+- A number literal with more than 4300 digits, or an exponent whose absolute value is above 100000, makes the input malformed.
+- Invalid UTF-8 or malformed JSON is FAIL, `parse`, `OUTPUT_MALFORMED`. Nothing else runs. A missing delivery is FAIL, `parse`, `OUTPUT_ABSENT`. An input over `limits.input_bytes` is FAIL, `parse`, `OUTPUT_MALFORMED`, as in section 4.
+- Any JSON value is allowed at the top level: object, array, string, number, boolean or null.
+- Numbers are kept as exact decimals, as in section 5.4. Engines MUST NOT compare numbers as binary floating point.
+
+### 10.3 JSON pointers
+
+Paths are JSON pointers (RFC 6901). The empty pointer names the whole document. `~0` is `~` and `~1` is `/`; any other character after `~`, or a trailing `~`, makes the program invalid. A pointer that does not start with `/` and is not empty makes the program invalid.
+
+A pointer resolves as follows. In an object, the token names a member. In an array, the token MUST match `0|[1-9][0-9]*` and be less than the array length; `-`, leading zeros and out-of-range indexes do not resolve. In any other value, no token resolves. A pointer never reads outside the document: `..`, absolute paths and URL-like tokens are ordinary member names.
+
+A member whose value is `null` is present.
+
+### 10.4 JSON equality
+
+Two values are equal when they have the same JSON type and:
+
+- booleans and null: the same value. A boolean is never equal to a number, so `true` is not `1`.
+- numbers: the same exact decimal value, so `1`, `1.0` and `1e0` are equal, and `-0` equals `0`.
+- strings: the same sequence of Unicode code points, with no normalization.
+- arrays: the same length and equal elements in order.
+- objects: the same member names and equal values. Member order does not matter.
+
+Values of different types are never equal.
+
+### 10.5 Check types
+
+| Type | Parameters | Class | Passes when |
+| --- | --- | --- | --- |
+| `json.required` | `paths`: non-empty array of pointers | structural | The document is an object or array and every pointer resolves. |
+| `json.equals` | `path`: pointer; `equals`: any JSON value | value | The pointer resolves and the value equals `equals` (section 10.4). |
+| `json.request_hash` | `path`: pointer; `equals`: any JSON value | structural | Same rule as `json.equals`. The separate name records that the check binds the deliverable to a request; it does not check the content of the answer. |
+| `json.contains` | `text`: non-empty string | value | `text` occurs in the document as text: in a top-level string, in the string itself; otherwise in the stored input text after removing one leading BOM. |
+| `json.sha256` | `equals`: 64 hex characters, optionally prefixed `0x`, either case; optional `over` | structural | The SHA-256 of the selected bytes equals `equals`. |
+| `bytes.sha256_equals` | `expected`: 64 lowercase hex characters | structural | The SHA-256 of the stored input bytes, BOM included, equals `expected` (section 5.12). |
+| `json.evidence` | `path`: pointer | evidence | The pointer resolves. If it does not, the check is **missing**, which is neither pass nor fail. |
+| `json.schema` | `schema`: a schema in the subset of section 10.6 | value | The whole document satisfies the schema. |
+
+`over` in `json.sha256` selects the hashed bytes:
+
+- `"deliverable"` (default): the deliverable bytes. For a top-level JSON string these are the UTF-8 bytes of the string; for any other value they are the JCS bytes of the document.
+- `"stored"`: the stored input bytes exactly, BOM included.
+- `"jcs"`: the JCS bytes of the parsed document, whatever its top-level type.
+
+An unknown `type`, an unknown or missing parameter, a malformed pointer, or a malformed hash makes the program invalid (section 2.2): INDETERMINATE, `PROGRAM_INVALID`. Each check has exactly `id`, `type` and `params`, and ids are non-empty and unique.
+
+### 10.6 Schema subset for `json.schema`
+
+A schema is a boolean or an object. The supported keywords are `type`, `enum`, `const`, `required`, `properties`, `additionalProperties`, `items`, `minItems`, `maxItems`, `uniqueItems`, `minLength`, `maxLength`, `minimum`, `maximum`, `exclusiveMinimum` and `exclusiveMaximum`. Any other keyword, including `$ref`, `pattern`, `allOf`, `anyOf`, `oneOf` and `not`, makes the program invalid. This keeps `json.schema` small and free of reference resolution; the CSV schema rules of section 5.9 are not reused here.
+
+- `type` is one name or an array of names from `object`, `array`, `string`, `number`, `integer`, `boolean`, `null`. `integer` accepts a number whose exact value is whole, so `1.0` and `1e3` are integers.
+- String lengths count Unicode code points.
+- Numeric bounds compare exact decimals.
+- `properties` and `additionalProperties` apply only to objects; `items`, `minItems`, `maxItems` and `uniqueItems` only to arrays; the length keywords only to strings; the bounds only to numbers. For other types they pass.
+
+### 10.7 Hashing rules: stored bytes and JCS
+
+Two hashing conventions are used, and they answer different questions.
+
+| Hash | Bytes hashed |
+| --- | --- |
+| `contract_hash` | The contract document exactly as stored. Not a JCS hash. |
+| `result_digest`, and `deliverableHash` / `resultDigest` in `outside_verdict` | The delivered input exactly as stored. For one file, the SHA-256 of its bytes, BOM included. |
+| `bytes.sha256_equals` | The stored input bytes. |
+| `program_hash` | JCS of the program's `checks` array. |
+| `receipt_id`, `task_id_hash`, `reasonHash` | JCS of the objects named in the verdict format. |
+| `json.sha256` with the default `over` | The deliverable bytes: UTF-8 of a top-level string, otherwise JCS of the document. |
+
+JCS removes whitespace, sorts object members and rewrites numbers, so the JCS hash of a document equals the stored-bytes hash only when the stored bytes are already the JCS bytes. A pretty-printed deliverable has a `result_digest` different from its JCS hash. A program that wants to pin the stored bytes uses `bytes.sha256_equals` or `json.sha256` with `"over": "stored"`; a program that wants to pin the content independent of formatting uses the default `json.sha256` or `"over": "jcs"`.
+
+JCS follows RFC 8785, with one difference that the verdict format already states: integers are written in full rather than rounded to an IEEE double. Numbers written with a fraction or exponent are serialized as the IEEE 754 double closest to the literal, in ECMAScript form.
+
+When a criteria document is itself the committed contract, and it is stored as its JCS bytes, `contract_hash` equals the SHA-256 of those JCS bytes. If the same criteria are stored with other whitespace or member order, `contract_hash` changes while the JCS hash does not.
+
+### 10.8 Results
+
+Every check runs. Then:
+
+1. Any failed check: FAIL, `SPEC_MISMATCH`.
+2. Otherwise, any missing `json.evidence` check: INDETERMINATE, `MISSING_EVIDENCE`.
+3. Otherwise: PASS, `SPEC_MATCH`.
+
+A failed check takes precedence over missing evidence, because the delivery is already shown not to meet the program.
+
+In the verdict, each check has one row with its index, id, type and `passed`. A missing evidence check has `passed: false` and a `detail` saying the evidence is missing; the verdict is INDETERMINATE, so the row is not read as a failure. Bit k of `passMask` is set only when check k passed.
+
+`MISSING_EVIDENCE` (EXT) is a new INDETERMINATE reason code. It says the verifier could not decide because evidence the program names is absent. It is not a finding that the delivery failed.
+
+### 10.9 INDETERMINATE and settlement
+
+The verdict records what the checks found. What happens to the funds is decided by the settlement rules of the escrow and the contract terms (verdict format, section 9), not by the verdict. A program or criteria document MAY state a settlement policy for INDETERMINATE, such as holding, escalating to a mediator, or refunding at the deadline. A verifier MUST NOT turn INDETERMINATE into FAIL or PASS because of that policy, and MUST NOT write a refund or payout decision into the verdict beyond the `payoutBps` projection, which is 0 for any verdict other than PASS.
+
+### 10.10 Mapping from `verify-bundle-criteria/v1`
+
+AgentKoin's `verify-bundle-criteria/v1` checks map one to one:
+
+| `verify-bundle-criteria/v1` | Stipulatio |
+| --- | --- |
+| `required` with `paths` | `json.required` with `paths` |
+| `equals` with `path`, `equals` | `json.equals` with `path`, `equals` |
+| `request_hash` with `path`, `equals` | `json.request_hash` with `path`, `equals` |
+| `contains` with `text` | `json.contains` with `text` |
+| `sha256` with `equals` | `json.sha256` with `equals` |
+| `evidence` with `artifact` | `json.evidence` with `path` = `/artifacts/` + the artifact name, with `~` and `/` escaped |
+
+A source check type with no mapping makes the mapped program invalid, so it ends INDETERMINATE / `PROGRAM_INVALID` instead of being skipped.
+
+The reference checker for this section and an offline runner for AgentKoin's fixture archive are in [`reference/`](../reference/).
