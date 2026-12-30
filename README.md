@@ -4,11 +4,12 @@ Stipulatio is an exploratory specification for **hash-pinned check programs** an
 
 A buyer commits to a check program before funds lock: deterministic JSON-rule and JSON-schema checks, with a hash-pinned spec and declared limits such as `wall_ms` and `cpu_ms`. A verifier runs the program against the delivered bytes and signs a verdict: PASS, FAIL or INDETERMINATE, with a reason code.
 
-- [`spec/check-program.md`](spec/check-program.md): the program format, declared limits and pinned evaluation semantics (v0.8).
-- [`spec/verdict-format.md`](spec/verdict-format.md): the signed verdict format, including the `task_id_hash` preimage, reason codes, crypto agility and the x402 binding (v0.8).
+- [`spec/check-program.md`](spec/check-program.md): the program format, declared limits and pinned evaluation semantics (v0.9).
+- [`spec/verdict-format.md`](spec/verdict-format.md): the signed verdict format, including the `task_id_hash` preimage, reason codes, crypto agility, the x402 binding and optional observation statements (v0.9).
 - [`conformance/`](conformance/): conformance vectors (programs, inputs and expected results).
 - [`examples/worked-vector-01/`](examples/worked-vector-01/): a FAIL vector with the delivered bytes, the contract document, the pinned program, expected values, the signed verdict, and a standalone verifier.
 - [`examples/worked-vector-02/`](examples/worked-vector-02/): a PASS vector for an x402 payment, with `termsHash`, the `salt-commit-v1` salt and `paymentInfoHash` populated, and a standalone verifier.
+- [`examples/worked-vector-04/`](examples/worked-vector-04/): a PASS vector for a JSON delivery, with an observation statement signed by a separate observer key, and a standalone verifier.
 - [`reference/`](reference/): a reference checker for the draft JSON input rules (check-program.md, section 10), with an offline runner for AgentKoin's `verify-bundle` fixture archive. Standard library only.
 
 **Status:** prototype. This is exploratory work, not production software, and it comes with no stability promise.

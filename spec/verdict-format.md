@@ -1,4 +1,4 @@
-# Stipulatio: signed verdict format, v0.8
+# Stipulatio: signed verdict format, v0.9
 
 **Status:** exploratory draft. Prototype specification, not a standard, with no stability promise.
 
@@ -27,12 +27,59 @@ The signed core, `task_id_hash`, `program_hash` and `reasonHash` use RFC 8785 JC
 | --- | --- |
 | `program_hash` | `"sha256:"` + SHA-256 of the JCS of the program's `checks` array only, not the whole program document. Declared limits are bound separately via `limits_declared` in `task_id_hash`. Hashing the full program file will not match. |
 | `contract_hash` | `"sha256:"` + SHA-256 of the contract document text, the same digest both parties sign. This is not a JCS hash. |
-| `result_digest` | `"sha256:"` + the delivery hash. For a single file, the SHA-256 of its bytes. For a directory, the tree hash (section 2.1). A missing delivery uses JSON `null`, not the hash of empty bytes. |
+| `result_digest` | `"sha256:"` + the delivery hash. For a single file, the SHA-256 of its bytes exactly as stored, BOM included. For a directory, the tree hash (section 2.1). A missing delivery uses JSON `null`, not the hash of empty bytes. See section 2.2. |
 | `reasonHash` | `"0x"` + SHA-256 of the JCS of `checks` (the per-check rows). |
 
 ### 2.1 Directory tree hash
 
-The tree hash is the SHA-256 of the UTF-8 text formed by one line per file, `<relative path>\t<sha256 hex of the file>`, joined with `\n`, with files sorted by relative path (POSIX separators). Hidden files and directories (names starting with a dot), `__pycache__` and `__MACOSX` are skipped, and symlinks and other non-regular files are rejected.
+The tree hash is the SHA-256 of a preimage built from the regular files of a directory, as follows.
+
+**Entries.** The tree is walked from its root. Every entry is examined, including hidden ones, before any entry is skipped:
+
+- A symbolic link is rejected, whether it points inside or outside the root, and whether or not its name would be skipped. The root itself MUST NOT be a symbolic link.
+- Any other entry that is not a regular file or a directory, such as a FIFO, socket or device, is rejected.
+- An entry whose name is not valid UTF-8 is rejected. A name that contains a backslash (`\`, U+005C), NUL, or another control character (U+0000 to U+001F, or U+007F) is rejected.
+- A hidden entry, meaning a file or directory whose name starts with a dot, and any entry named `__pycache__` or `__MACOSX`, is then skipped, together with everything below a skipped directory. A skipped directory is still examined, at every depth, to reject symbolic links and other entries that are not regular files or directories.
+
+**Exclusions.** Hidden entries, `__pycache__` and `__MACOSX`, and everything below them, are **not covered** by the tree hash: adding, changing or removing regular files there does not change `result_digest`. The parties MUST NOT put deliverable content in those entries. If such content must be committed to, it MUST be delivered under another name, or the whole directory MUST be delivered as a single archive file hashed as stored.
+- A directory that is not skipped is walked in the same way. Directories are not listed themselves, so an empty directory adds nothing.
+
+**Paths.** The path of a file is its path relative to the root, with `/` as the separator between components, encoded as UTF-8. It MUST NOT be absolute, and no component may be empty, `.` or `..`. Each path is normalized to Unicode Normalization Form C (NFC) before it is used.
+
+**Collisions.** If two included files have the same path after NFC normalization, the tree is rejected. If two included files have paths that are equal after NFC normalization and full Unicode case folding (`casefold`), the tree is rejected.
+
+**Preimage.** Each included file gives one line:
+
+```text
+<NFC relative path><TAB><lowercase hex SHA-256 of the file's bytes as stored>
+```
+
+where `<TAB>` is one tab byte (0x09). The lines are sorted bytewise by the UTF-8 encoding of the NFC path, and joined with one line feed (0x0A) between lines. There is no line feed after the last line, and no carriage return anywhere. The tree hash is the SHA-256 of this preimage, written `"sha256:"` + 64 lowercase hex digits in `result_digest`.
+
+**Empty tree.** A directory with no included files, including an empty directory, is an allowed empty tree. Its preimage is empty (zero bytes), and its tree hash is the SHA-256 of the empty byte string, `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+
+**Byte length.** For `representation` `"tree"`, the `byte_length` of an observation statement (section 12.1) is the length in bytes of this preimage. For an empty tree it is 0.
+
+**Example.** A directory with `a.txt` containing the three bytes `abc`, and `dir/b.txt` containing the six bytes `hello` followed by a line feed, has this preimage, 145 bytes, with no trailing line feed:
+
+```text
+a.txt	ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+dir/b.txt	5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03
+```
+
+Its tree hash is `sha256:b04e0c7e1c9d3f0a4c076fed2fb24ab1fc398250b299f183c9251384041a99d0`.
+
+Conformance cases for these rules are in [`conformance/tree-hash/`](../conformance/tree-hash/).
+
+*Note (non-normative).* Rejecting every symbolic link, rather than only links that leave the root, avoids resolving links at all, so the result does not depend on where the tree is unpacked or on link targets that change. Rejecting other special files avoids reading from devices or blocking on FIFOs. NFC normalization makes the same folder hash identically on macOS, which may store decomposed names, and on Linux, which stores names as given; rejecting collisions after normalization keeps two different files from sharing one path in the preimage. Case-fold collisions are rejected because case-insensitive file systems, common on macOS and Windows, cannot hold both names, so a tree with such a pair could not be reproduced there; full case folding also catches pairs such as `straße` and `STRASSE`. Empty directories are left out because they carry no delivered content, and because file systems and archive tools do not always preserve them. Sorting bytewise on UTF-8 gives one order on every platform. The preimage has no trailing line feed, so the empty tree and a tree with files are both defined without a special case for the end of the text. File digests and tree hashes are not domain separated (section 12.1).
+
+### 2.2 Delivery hash, missing delivery and observation (v0.9)
+
+- `result_digest`, and `deliverableHash` and `resultDigest` in `outside_verdict`, are SHA-256 over the delivered bytes exactly as stored, including a leading BOM and the original line endings. They are not a hash of a canonicalized or re-encoded form. For a directory, they are the tree hash (section 2.1). The representation is fixed by this rule, so the verdict does not name it.
+- A delivery is **missing** only when the party running the check declares that no delivered input was provided at all. A missing delivery is never inferred from a path that does not exist or cannot be read: such a path is an error, and no verdict is signed for it. When a delivery is declared missing, `result_digest` is JSON `null`, and `deliverableHash` and `resultDigest` are `null`.
+- An input that was provided with zero bytes is a delivery, not a missing one. Its `result_digest` is the SHA-256 of the empty byte string, `sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. Whether an empty input passes is decided by the evaluation rules: for CSV, an empty file has no header and is malformed (`OUTPUT_MALFORMED`); for JSON input, an empty input is malformed (`OUTPUT_MALFORMED`).
+- The verifier that signs a verdict MUST compute `result_digest` from delivered bytes it read itself. It MUST NOT sign a `result_digest` that it only received from another party, such as a hash declared by the seller or copied from another record.
+- The signed verdict does not carry the byte length of the delivery or a statement of who observed the bytes. `_perf.input_bytes`, when present, is advisory and unsigned (section 3.1). From v0.9, the byte length, the representation and the provenance can be stated in an optional signed observation statement kept next to the verdict (section 12). The verdict itself is unchanged.
 
 ## 3. What is signed
 
@@ -220,9 +267,10 @@ A third party checks a verdict as follows:
 3. Recompute `task_id_hash` from the preimage in section 3.1 and reject the verdict if it differs. If `sig_suite` is present, it is part of the preimage, and every algorithm in `sig_suite` must verify.
 4. Check `schema_id`, that `library_sha256` matches `name/version`, the `ts` format, that `verifier_kid` is non-empty, and that the (`verdict`, `reason_code`) pair is in the table in section 8.
 5. Check that the check indexes are `0..n-1`, that `passMask` and `reasonHash` match `checks`, and that `payoutBps` is 10000 on PASS and 0 otherwise (for an x402 deal, see section 11.4). PASS requires every check to pass and at least one check. A PASS with a failed row, or a FAIL whose rows all passed, is rejected. A FAIL with no rows is accepted for `OUTPUT_ABSENT` and `TIMEOUT`. INDETERMINATE may have any rows, including rows that all passed, when its reason is `EVALUATOR_TIMEOUT`, `CONFLICT`, `SPEC_AMBIGUOUS`, `NOT_EVALUATED` or an `X402_*` code (section 11.3), because those reasons describe the evaluator or the payment binding, not the delivery. Unknown top-level fields and unknown `_ext.tactcode` fields are rejected; from v0.7, `sig_suite` and `sigs` are known `_ext.tactcode` fields. `_perf` is not checked.
-6. Optionally, if the program is given, check that its `checks` array hashes to `program_hash`. If the contract is given, check that its text hashes to `contract_hash` and that its checks hash to `program_hash`. If the delivered input is given, check that it hashes to `result_digest`.
+6. Optionally, if the program is given, check that its `checks` array hashes to `program_hash`. If the contract is given, check that its text hashes to `contract_hash` and that its checks hash to `program_hash`. If the delivered input is given, check that it hashes to `result_digest`. For a single file this is the SHA-256 of its bytes as stored; a missing delivery matches only `null` (section 2.2).
 7. Optionally, re-run the program on the bytes named by `result_digest` and compare `checks`. This step makes a deterministic verdict checkable rather than merely signed.
 8. From v0.8, if `_ext.tactcode.x402` is present, run the binding checks in section 11.6. If it is absent, `termsHash` and `paymentInfoHash` must be `null`; an `x402` value of `null` is rejected. `x402` is a known `_ext.tactcode` field.
+9. From v0.9, optionally, if an observation statement is given, check it against the verdict as in section 12.5. A verdict without a statement is verified exactly as before.
 
 ## 11. x402 binding (v0.8)
 
@@ -340,3 +388,87 @@ A settler, operator or verifier that relies on an x402 verdict MUST compare the 
 - The 2026-12-03 offline bundle (AgentKoin arbiter v0.3, Base Sepolia): https://github.com/x402-foundation/x402/issues/4324#issuecomment-7391490648 and its correction https://github.com/x402-foundation/x402/issues/4324#issuecomment-7399582780
 - `AuthCaptureEscrow.getHash` and `PAYMENT_INFO_TYPEHASH`: https://github.com/base/commerce-payments/blob/b748fdd7a830a655a19a530edcf2a94b9dc7d25f/src/AuthCaptureEscrow.sol
 - AgentKoin terms and schedule examples: https://github.com/stos-technologies/agentcoin/tree/ff2395710c059cfaa2619b6add52a5a69a7b50bf/examples/authcapture
+
+### 11.9 Observation statements and x402 #4324 section 5a (v0.9, non-normative)
+
+The discussion of `deliverableHash` on x402 #4324 asks a record to declare four things: the hash algorithm, the committed byte length, the representation of the hashed bytes, and the provenance of the hash. A Stipulatio verdict fixes the first and third by rule and does not carry the second or fourth. An observation statement (section 12) carries all four, next to the verdict:
+
+| #4324 section 5a condition | Stipulatio verdict | Observation statement |
+| --- | --- | --- |
+| Hash algorithm | Implicit: SHA-256, named by the `sha256:` prefix of `result_digest`. | `hash_alg`, `"sha256"`. |
+| Committed byte length | Not in the signed verdict. `_perf.input_bytes`, when present, is unsigned. | `byte_length`. |
+| Representation | Implicit: the delivered bytes exactly as stored, or the tree hash for a directory (section 2.2). | `representation`, `"stored"` or `"tree"`. |
+| Provenance | Not stated. Section 2.2 requires the signing verifier to compute `result_digest` from bytes it read itself. | `provenance`, `"observed"`, signed by the observer. |
+
+`deliverableHash` in `outside_verdict` is `"0x"` + the hex of `result_digest`, so the statement's `result_digest` also fixes `deliverableHash`. This mapping describes how the records line up. It does not change the verdict, and it does not make a statement required for settlement.
+
+## 12. Observation statements (v0.9, optional)
+
+An observation statement is an optional signed record kept **next to** a verdict, never inside it. It says that a named observer read the delivered bytes itself and computed the verdict's `result_digest` from them, and it declares the hash algorithm, byte length and representation of those bytes. Verdicts do not change: a statement adds no field to the verdict, and a verdict verifies exactly as in section 10 whether or not a statement exists. Unknown verdict fields are still rejected (section 10, step 5).
+
+A statement is evidence about observation. It is not a verdict, it does not change the verdict's outcome, and it does not decide settlement by itself.
+
+### 12.1 Fields
+
+A statement is a JSON object with exactly these members:
+
+| Member | Value |
+| --- | --- |
+| `schema` | `"stipulatio.observation.v1"`. |
+| `receipt_id` | The `receipt_id` of the verdict this statement is about, `"sha256:"` + 64 lowercase hex digits. |
+| `result_digest` | The verdict's `result_digest`, `"sha256:"` + 64 lowercase hex digits. |
+| `hash_alg` | `"sha256"`. |
+| `byte_length` | A non-negative integer: for `"stored"`, the number of delivered bytes, BOM included; for `"tree"`, the length in bytes of the tree-hash preimage (section 2.1). For `"tree"`, it is not the total size of the files in the directory. |
+| `representation` | `"stored"` for a single file hashed exactly as stored, or `"tree"` for a directory. This is the observer's declaration. File digests and tree hashes are not domain separated, so a settler can confirm the representation only from the delivered file or directory itself (step 8 of section 12.5). |
+| `provenance` | `"observed"`: the observer read the bytes itself and computed `result_digest` from them. |
+| `observer_kid` | The observer's key id, a non-empty string. |
+| `observer_pubkey` | The observer's Ed25519 public key, 64 lowercase hex digits. |
+| `sig_alg` | `"Ed25519"`. |
+| `sig` | The observer's signature, unpadded base64url (section 12.2). |
+
+A statement with a missing or unknown member is invalid. `provenance` has only the value `"observed"`: a party that did not read the bytes does not issue a statement.
+
+### 12.2 Canonical form and signature
+
+- The signed body is the statement without `sig`. It is canonicalized with RFC 8785 JCS, with the rules in section 1.
+- The signing input is domain separated:
+
+```text
+signing_input = SHA-256("stipulatio/observation-statement/v1" || 0x00 || JCS(statement without sig))
+```
+
+  where `||` is byte concatenation and `0x00` is one zero byte. The context string is ASCII.
+- `sig` is the unpadded base64url Ed25519 signature over the 32-byte `signing_input`.
+- A verdict signature is Ed25519 over the SHA-256 of the JCS core, with no context string (section 3). Because the two signing inputs are built differently, an observation signature cannot verify as a verdict signature, and a verdict signature cannot verify as an observation signature.
+
+The **observation digest**, by which a statement is cited, is `"sha256:"` + the hex SHA-256 of the JCS of the complete statement, `sig` included. Changing any member, including the signature, changes it.
+
+### 12.3 Who observes
+
+- The observer MAY be the verdict signer. Then the statement shows that the party that signed the verdict read the bytes.
+- The observer MAY be a different party, for the case where one party reads and hashes the bytes and another signs the verdict. The statement is then that observer's own signed observation, and it MUST be cited by its observation digest. The citation is kept outside the verdict, in the settler's record of the deal, because the verdict format is unchanged. When the observer is not the verdict signer, the settler MUST take the cited observation digest from that record and MUST check that the statement's observation digest equals it (section 12.5, step 7). Without the citation, another statement by the same observer for the same verdict could be substituted, with a different `byte_length`, `representation` or `observer_kid`.
+
+### 12.4 No delivery
+
+- When the verdict's `result_digest` is `null` (no delivery, section 2.2), no observation statement is issued. There are no delivered bytes to observe, and a statement always names a non-null `result_digest`.
+- A statement presented for a verdict whose `result_digest` is `null` does not check out.
+- An empty delivery is not a missing one. A statement for it has `byte_length` 0 and `result_digest` equal to the SHA-256 of the empty byte string.
+
+### 12.5 Checking a statement
+
+A settler checks a statement against a verdict as follows. All steps must pass.
+
+1. The statement has exactly the members in section 12.1, `schema` is `"stipulatio.observation.v1"`, `sig_alg` is `"Ed25519"`, `hash_alg` is `"sha256"`, `provenance` is `"observed"`, `representation` is `"stored"` or `"tree"`, and `byte_length` is a non-negative integer.
+2. The verdict verifies under section 10.
+3. The observation signature verifies under `observer_pubkey` over the signing input in section 12.2.
+4. The statement's `receipt_id` equals the verdict's `receipt_id`.
+5. The statement's `result_digest` equals the verdict's `result_digest`, and the verdict's `result_digest` is not `null`.
+6. `observer_pubkey` is the verdict's `verifier_pubkey`, or a key the settler trusts as an observer.
+7. If `observer_pubkey` is not the verdict's `verifier_pubkey`, the settler has the observation digest cited for this verdict in its deal record, and the statement's observation digest equals it. If the observer is the verdict signer, this check is required only when a citation is used; then the statement's observation digest equals the cited digest.
+8. If `representation` is `"stored"`, optionally, if the settler holds the delivered file, its bytes as stored hash to `result_digest` and its length equals `byte_length`. If `representation` is `"tree"`, the settler MUST obtain the directory's tree-hash preimage, either as such or by computing it from the directory itself (section 2.1), and MUST check that it is well formed under section 2.1, that it hashes to `result_digest`, and that its length equals `byte_length`. Without that preimage the statement is rejected.
+
+### 12.6 Settlement
+
+- A missing or failed statement does not change a verdict. A verdict is judged by section 10, and a deterministic PASS or FAIL stays final; the only challenge to it is recomputation on the same bytes (section 10, step 7).
+- A `null` `result_digest`, a missing statement, or INDETERMINATE / `MISSING_EVIDENCE` never becomes a refund on its own. The verdict records what the checks found; what happens to the funds is decided by the settlement rules of the escrow and the contract terms (section 9, and check-program.md section 10.9). INDETERMINATE and `MISSING_EVIDENCE` stay separate from refund policy.
+- Whether a settler requires a statement before settling is the settler's policy, stated in the deal terms. This specification does not require one.

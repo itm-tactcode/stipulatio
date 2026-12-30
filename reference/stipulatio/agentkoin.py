@@ -282,8 +282,9 @@ def run(source, ts: str = DEFAULT_TS, seed: bytes = V.TEST_SEED, kid: str = DEFA
             res = {"verdict": "INDETERMINATE", "reason_code": "PROGRAM_INVALID", "rows": [], "missing": [],
                    "detail": str(exc), "limits": {}}
         result_digest = None if raw is None else V.sha256_tag(raw)
-        signed = V.build_verdict(res, program,
-                                 contract_hash, result_digest, ts, kid, seed)
+        # An artifact absent from the archive is a declared missing delivery.
+        signed = V.build_verdict(res, program, contract_hash, result_digest, ts, kid, seed,
+                                 delivered=V.MISSING if raw is None else raw)
         classes = {c["id"]: CHECK_TYPES.get(c["type"], ("unknown",))[0] for c in program["checks"]}
         rows = []
         for row in signed["_ext"]["tactcode"]["checks"]:

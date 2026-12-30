@@ -1,0 +1,579 @@
+{
+  "about": "Conformance cases for the directory tree hash (spec/verdict-format.md, section 2.1).",
+  "format": {
+    "entries": "Each entry has a 'path' relative to the tree root, or 'path_hex' for a name given as raw bytes, and a 'type': file, dir, symlink or fifo. Files carry 'content_b64'. Symlinks carry 'target'. An entry with 'literal_path' is not created on disk; the case is checked against the listed paths.",
+    "expect": "outcome 'ok' with the preimage as hex, the tree hash and byte_length (the preimage length), or outcome 'reject' with the rejection reason."
+  },
+  "cases": [
+    {
+      "name": "01_example",
+      "note": "Byte-exact example from verdict format section 2.1.",
+      "entries": [
+        {
+          "path": "a.txt",
+          "type": "file",
+          "content_b64": "YWJj"
+        },
+        {
+          "path": "dir",
+          "type": "dir"
+        },
+        {
+          "path": "dir/b.txt",
+          "type": "file",
+          "content_b64": "aGVsbG8K"
+        }
+      ],
+      "expect": {
+        "outcome": "ok",
+        "preimage_hex": "612e74787409626137383136626638663031636665613431343134306465356461653232323362303033363161333936313737613963623431306666363166323030313561640a6469722f622e7478740935383931623562353232643564663038366430666630623131306662643964323162623466633731363361663334643038323836613265383436663662653033",
+        "tree_hash": "sha256:b04e0c7e1c9d3f0a4c076fed2fb24ab1fc398250b299f183c9251384041a99d0",
+        "byte_length": 145
+      }
+    },
+    {
+      "name": "02_empty_tree",
+      "note": "An empty directory is an allowed empty tree; the preimage is empty.",
+      "entries": [],
+      "expect": {
+        "outcome": "ok",
+        "preimage_hex": "",
+        "tree_hash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "byte_length": 0
+      }
+    },
+    {
+      "name": "03_empty_dirs_only",
+      "note": "Empty directories are not counted, so this is an empty tree.",
+      "entries": [
+        {
+          "path": "empty",
+          "type": "dir"
+        },
+        {
+          "path": "x/y",
+          "type": "dir"
+        }
+      ],
+      "expect": {
+        "outcome": "ok",
+        "preimage_hex": "",
+        "tree_hash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "byte_length": 0
+      }
+    },
+    {
+      "name": "04_empty_dir_ignored",
+      "note": "Adding empty directories does not change the hash of 01_example.",
+      "entries": [
+        {
+          "path": "a.txt",
+          "type": "file",
+          "content_b64": "YWJj"
+        },
+        {
+          "path": "dir",
+          "type": "dir"
+        },
+        {
+          "path": "dir/b.txt",
+          "type": "file",
+          "content_b64": "aGVsbG8K"
+        },
+        {
+          "path": "dir/empty",
+          "type": "dir"
+        },
+        {
+          "path": "zz",
+          "type": "dir"
+        }
+      ],
+      "expect": {
+        "outcome": "ok",
+        "preimage_hex": "612e74787409626137383136626638663031636665613431343134306465356461653232323362303033363161333936313737613963623431306666363166323030313561640a6469722f622e7478740935383931623562353232643564663038366430666630623131306662643964323162623466633731363361663334643038323836613265383436663662653033",
+        "tree_hash": "sha256:b04e0c7e1c9d3f0a4c076fed2fb24ab1fc398250b299f183c9251384041a99d0",
+        "byte_length": 145
+      }
+    },
+    {
+      "name": "05_nested_dirs",
+      "note": "Nested directories give paths joined with '/'.",
+      "entries": [
+        {
+          "path": "a",
+          "type": "dir"
+        },
+        {
+          "path": "a/b",
+          "type": "dir"
+        },
+        {
+          "path": "a/b/c",
+          "type": "dir"
+        },
+        {
+          "path": "a/b/c/d.txt",
+          "type": "file",
+          "content_b64": "ZGVlcA=="
+        },
+        {
+          "path": "a/top.txt",
+          "type": "file",
+          "content_b64": "dG9w"
+        }
+      ],
+      "expect": {
+        "outcome": "ok",
+        "preimage_hex": "612f622f632f642e74787409373436313163316436343535623533343332336132316638313333613666343364633361383138386537623934366639366463633238646465393332666362320a612f746f702e7478740932383732303336356335653734373661303131653466343361633030336565356631363234376132363362396436323361613835656433313164373362663339",
+        "tree_hash": "sha256:8749b205b4f1b63f795a1c65bdfc7e2335fef2c0d55b570fd44980fbcc1479c6",
+        "byte_length": 151
+      }
+    },
+    {
+      "name": "06_sort_order_bytewise",
+      "note": "Sorted bytewise on the UTF-8 path: 'Z' < 'a', '-' < '.', and 'a-1.txt' < 'a.txt' < 'a/x.txt'.",
+      "entries": [
+        {
+          "path": "b.txt",
+          "type": "file",
+          "content_b64": "MQ=="
+        },
+        {
+          "path": "Z.txt",
+          "type": "file",
+          "content_b64": "Mg=="
+        },
+        {
+          "path": "a/x.txt",
+          "type": "file",
+          "content_b64": "Mw=="
+        },
+        {
+          "path": "a.txt",
+          "type": "file",
+          "content_b64": "NA=="
+        },
+        {
+          "path": "a-1.txt",
+          "type": "file",
+          "content_b64": "NQ=="
+        }
+      ],
+      "expect": {
+        "outcome": "ok",
+        "preimage_hex": "5a2e74787409643437333565336132363565313665656530336635393731386239623564303330313963303764386236633531663930646133613636366565633133616233350a612d312e74787409656632643132376465333762393432626161643036313435653534623063363139613166323233323762326562626366626563373866353536346166653339640a612e74787409346232323737373764346464316663363163366638383466343836343164303262346431323164336664333238636230386235353331666361636461626638610a612f782e74787409346530373430383536326265646238623630636530356331646563666533616431366237323233303936376465303166363430623765343732396234396663650a622e7478740936623836623237336666333466636531396436623830346566663561336635373437616461346561613232663164343963303165353264646237383735623462",
+        "tree_hash": "sha256:9ab31eacc6e8e2389661dd4171179f325292ce63c376f9c1db8fd7ca4fe8d384",
+        "byte_length": 358
+      }
+    },
+    {
+      "name": "07_nfc_path",
+      "note": "A path already in NFC.",
+      "entries": [
+        {
+          "path": "café.txt",
+          "type": "file",
+          "content_b64": "Y29mZmVl"
+        }
+      ],
+      "expect": {
+        "outcome": "ok",
+        "preimage_hex": "636166c3a92e7478740933373239306437346163346431383665336138653537383564323539643265633034666163393161653238303932653736323065633862633939653833306161",
+        "tree_hash": "sha256:a22bc75a64c6fcd6b69f84e43e8ce19ca6fb3e55977dddc2e60d936fece382f3",
+        "byte_length": 74
+      }
+    },
+    {
+      "name": "08_nfd_path_same_hash",
+      "note": "The same name stored in NFD, as macOS may do, hashes as its NFC form, equal to 07_nfc_path.",
+      "entries": [
+        {
+          "path": "café.txt",
+          "type": "file",
+          "content_b64": "Y29mZmVl"
+        }
+      ],
+      "expect": {
+        "outcome": "ok",
+        "preimage_hex": "636166c3a92e7478740933373239306437346163346431383665336138653537383564323539643265633034666163393161653238303932653736323065633862633939653833306161",
+        "tree_hash": "sha256:a22bc75a64c6fcd6b69f84e43e8ce19ca6fb3e55977dddc2e60d936fece382f3",
+        "byte_length": 74
+      }
+    },
+    {
+      "name": "09_hidden_and_skipped_names",
+      "note": "Hidden entries, __pycache__ and __MACOSX are skipped with everything below them.",
+      "entries": [
+        {
+          "path": "a.txt",
+          "type": "file",
+          "content_b64": "YWJj"
+        },
+        {
+          "path": ".hidden",
+          "type": "file",
+          "content_b64": "aA=="
+        },
+        {
+          "path": ".git",
+          "type": "dir"
+        },
+        {
+          "path": ".git/config",
+          "type": "file",
+          "content_b64": "Yw=="
+        },
+        {
+          "path": "__pycache__",
+          "type": "dir"
+        },
+        {
+          "path": "__pycache__/m.pyc",
+          "type": "file",
+          "content_b64": "cA=="
+        },
+        {
+          "path": "__MACOSX",
+          "type": "dir"
+        },
+        {
+          "path": "__MACOSX/x",
+          "type": "file",
+          "content_b64": "bQ=="
+        }
+      ],
+      "expect": {
+        "outcome": "ok",
+        "preimage_hex": "612e7478740962613738313662663866303163666561343134313430646535646165323232336230303336316133393631373761396362343130666636316632303031356164",
+        "tree_hash": "sha256:cc99f9dba76c24e5e3d263f0a3800d2c995bf7c1f59f1b45dc21a30bfe0c8cca",
+        "byte_length": 70
+      }
+    },
+    {
+      "name": "10_zero_byte_file",
+      "note": "A zero-byte file is a file and is listed; it is not an empty tree.",
+      "entries": [
+        {
+          "path": "empty.bin",
+          "type": "file",
+          "content_b64": ""
+        }
+      ],
+      "expect": {
+        "outcome": "ok",
+        "preimage_hex": "656d7074792e62696e0965336230633434323938666331633134396166626634633839393666623932343237616534316534363439623933346361343935393931623738353262383535",
+        "tree_hash": "sha256:28c79ce45080a61afeed4729ffb636fdbc5ef4edb5d715520e397c2baa7ee510",
+        "byte_length": 74
+      }
+    },
+    {
+      "name": "20_dotdot_component",
+      "note": "A path with a '..' component is rejected. Built from listed paths, not from a directory walk.",
+      "entries": [
+        {
+          "path": "../escape.txt",
+          "type": "file",
+          "content_b64": "",
+          "literal_path": true
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "dot_or_empty_component"
+      }
+    },
+    {
+      "name": "21_absolute_path",
+      "note": "An absolute path is rejected. Built from listed paths, not from a directory walk.",
+      "entries": [
+        {
+          "path": "/etc/passwd",
+          "type": "file",
+          "content_b64": "",
+          "literal_path": true
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "absolute_path"
+      }
+    },
+    {
+      "name": "22_escaping_symlink",
+      "note": "A symlink that points outside the root is rejected.",
+      "entries": [
+        {
+          "path": "a.txt",
+          "type": "file",
+          "content_b64": "YWJj"
+        },
+        {
+          "path": "link",
+          "type": "symlink",
+          "target": "../../outside"
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "symlink"
+      }
+    },
+    {
+      "name": "23_non_escaping_symlink",
+      "note": "A symlink that stays inside the root is rejected too.",
+      "entries": [
+        {
+          "path": "a.txt",
+          "type": "file",
+          "content_b64": "YWJj"
+        },
+        {
+          "path": "link",
+          "type": "symlink",
+          "target": "a.txt"
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "symlink"
+      }
+    },
+    {
+      "name": "24_directory_symlink",
+      "note": "A symlink to a directory is rejected.",
+      "entries": [
+        {
+          "path": "dir",
+          "type": "dir"
+        },
+        {
+          "path": "dir/b.txt",
+          "type": "file",
+          "content_b64": "aGVsbG8K"
+        },
+        {
+          "path": "dlink",
+          "type": "symlink",
+          "target": "dir"
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "symlink"
+      }
+    },
+    {
+      "name": "25_fifo",
+      "note": "A FIFO is rejected.",
+      "entries": [
+        {
+          "path": "a.txt",
+          "type": "file",
+          "content_b64": "YWJj"
+        },
+        {
+          "path": "pipe",
+          "type": "fifo"
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "not_a_regular_file"
+      }
+    },
+    {
+      "name": "26_nfc_collision",
+      "note": "Two names that are equal after NFC normalization are rejected. Not creatable on a normalizing filesystem; built from listed paths if creation fails.",
+      "entries": [
+        {
+          "path": "café.txt",
+          "type": "file",
+          "content_b64": "MQ=="
+        },
+        {
+          "path": "café.txt",
+          "type": "file",
+          "content_b64": "Mg=="
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "nfc_collision"
+      }
+    },
+    {
+      "name": "27_case_fold_collision",
+      "note": "Two names that differ only by case are rejected. Not creatable on a case-insensitive filesystem; built from listed paths if creation fails.",
+      "entries": [
+        {
+          "path": "Readme.md",
+          "type": "file",
+          "content_b64": "MQ=="
+        },
+        {
+          "path": "README.md",
+          "type": "file",
+          "content_b64": "Mg=="
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "case_fold_collision"
+      }
+    },
+    {
+      "name": "28_case_fold_collision_unicode",
+      "note": "Case folding is full Unicode case folding: 'straße' and 'STRASSE' collide.",
+      "entries": [
+        {
+          "path": "straße.txt",
+          "type": "file",
+          "content_b64": "MQ=="
+        },
+        {
+          "path": "STRASSE.txt",
+          "type": "file",
+          "content_b64": "Mg=="
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "case_fold_collision"
+      }
+    },
+    {
+      "name": "29_invalid_utf8_name",
+      "note": "A filename that is not valid UTF-8 is rejected.",
+      "entries": [
+        {
+          "path": "a.txt",
+          "type": "file",
+          "content_b64": "YWJj"
+        },
+        {
+          "path_hex": "ff2e747874",
+          "type": "file",
+          "content_b64": ""
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "invalid_utf8_name"
+      }
+    },
+    {
+      "name": "30_backslash_in_name",
+      "note": "A backslash in a name is rejected.",
+      "entries": [
+        {
+          "path_hex": "615c622e747874",
+          "type": "file",
+          "content_b64": ""
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "backslash_in_name"
+      }
+    },
+    {
+      "name": "31_hidden_symlink_rejected",
+      "note": "A symlink is rejected even when its name is hidden and would otherwise be skipped.",
+      "entries": [
+        {
+          "path": "a.txt",
+          "type": "file",
+          "content_b64": "YWJj"
+        },
+        {
+          "path": ".link",
+          "type": "symlink",
+          "target": "a.txt"
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "symlink"
+      }
+    },
+    {
+      "name": "32_symlink_inside_git",
+      "note": "A symlink inside a skipped hidden directory is rejected.",
+      "entries": [
+        {
+          "path": "a.txt",
+          "type": "file",
+          "content_b64": "YWJj"
+        },
+        {
+          "path": ".git/link",
+          "type": "symlink",
+          "target": "../a.txt"
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "symlink"
+      }
+    },
+    {
+      "name": "33_symlink_inside_pycache",
+      "note": "A symlink inside a skipped __pycache__ directory is rejected.",
+      "entries": [
+        {
+          "path": "a.txt",
+          "type": "file",
+          "content_b64": "YWJj"
+        },
+        {
+          "path": "__pycache__/link",
+          "type": "symlink",
+          "target": "../../outside"
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "symlink"
+      }
+    },
+    {
+      "name": "34_hidden_fifo",
+      "note": "A hidden FIFO is rejected.",
+      "entries": [
+        {
+          "path": "a.txt",
+          "type": "file",
+          "content_b64": "YWJj"
+        },
+        {
+          "path": ".pipe",
+          "type": "fifo"
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "not_a_regular_file"
+      }
+    },
+    {
+      "name": "35_fifo_inside_macosx",
+      "note": "A FIFO inside a skipped __MACOSX directory is rejected.",
+      "entries": [
+        {
+          "path": "a.txt",
+          "type": "file",
+          "content_b64": "YWJj"
+        },
+        {
+          "path": "__MACOSX/nested/pipe",
+          "type": "fifo"
+        }
+      ],
+      "expect": {
+        "outcome": "reject",
+        "reason": "not_a_regular_file"
+      }
+    }
+  ]
+}

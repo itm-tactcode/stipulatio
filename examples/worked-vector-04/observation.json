@@ -1,0 +1,13 @@
+{
+  "schema": "stipulatio.observation.v1",
+  "receipt_id": "sha256:5d175f753c68f3effc1e4d342491c20f6b044697fdc611c65d77440361e5cf80",
+  "result_digest": "sha256:76b5b6d5878395d65175b3fa934e9d2b856958325ff4d78d5a6b3203c38ac6ad",
+  "hash_alg": "sha256",
+  "byte_length": 91,
+  "representation": "stored",
+  "provenance": "observed",
+  "observer_kid": "stipulatio-worked-vector-observer-ed25519-02",
+  "observer_pubkey": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+  "sig_alg": "Ed25519",
+  "sig": "JzVeGCVdwTi0tNUQr6q2WQ-HT4rxwsJocZpSHDGyW8ZLE8Rn8PfF57Vez__3d9Ln7xTdOvgcCltvcZlGZH8rBw"
+}

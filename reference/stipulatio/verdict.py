@@ -7,6 +7,7 @@ again offline.
 
 from __future__ import annotations
 
+import warnings
 import base64
 import datetime
 import re
@@ -48,8 +49,68 @@ def limits_declared(program: dict) -> dict:
     return {k: lim.get(k) for k in ("cpu_ms", "memory_bytes", "input_bytes")}
 
 
-def build_verdict(result: dict, program: dict, contract_hash: str, result_digest: str | None,
-                  ts: str, kid: str, seed: bytes) -> dict:
+_UNSET = object()
+
+
+class _Missing:
+    def __repr__(self) -> str:
+        return "MISSING"
+
+
+MISSING = _Missing()
+"""Sentinel for a delivery that the party running the check declares missing.
+
+Pass `delivered=MISSING` to `build_verdict`. `None` is refused, so a missing delivery
+cannot come from a variable that happens to be `None`, such as a failed read.
+"""
+
+
+def delivery_digest(delivered: Any) -> str | None:
+    """result_digest of one delivered file, hashed as stored; MISSING means a declared missing delivery.
+
+    None is refused: a missing delivery must be declared with the MISSING sentinel.
+    """
+    if delivered is MISSING:
+        return None
+    if delivered is None:
+        raise TypeError("delivered is None; pass the delivered bytes, or MISSING to declare a missing delivery")
+    if not isinstance(delivered, bytes):
+        raise TypeError("delivered must be bytes or MISSING")
+    return sha256_tag(delivered)
+
+
+def build_verdict(result: dict, program: dict, contract_hash: str, result_digest: Any = _UNSET,
+                  ts: str = "", kid: str = "", seed: bytes = b"", *, delivered: Any = _UNSET,
+                  digest_from_caller: bool = False) -> dict:
+    """Build and sign a verdict.
+
+    Pass `delivered`, the delivered bytes the verifier read, or the MISSING sentinel when
+    the party running the check declares that no delivery was provided: the result_digest
+    is computed from them, and is null for MISSING. `delivered=None` is refused.
+    A `result_digest` given as well must match.
+    A caller that has no bytes can pass only `result_digest` together with
+    `digest_from_caller=True`. That deprecated path signs a digest the caller supplies,
+    which the signing verifier must not do (verdict format section 2.2), and it emits a
+    DeprecationWarning. Without `delivered` and without the opt-in, the call is refused.
+    """
+    if digest_from_caller is not True and digest_from_caller is not False:
+        raise TypeError("digest_from_caller must be True or False")
+    if delivered is not _UNSET:
+        if digest_from_caller is True:
+            raise TypeError("digest_from_caller cannot be combined with delivered")
+        computed = delivery_digest(delivered)
+        if result_digest is not _UNSET and result_digest != computed:
+            raise ValueError("result_digest does not match the delivered bytes")
+        result_digest = computed
+    elif result_digest is _UNSET:
+        raise TypeError("build_verdict needs delivered, the bytes the verifier read")
+    elif digest_from_caller is not True:
+        raise TypeError("build_verdict needs delivered, the bytes the verifier read; to sign a "
+                        "caller-supplied result_digest instead (deprecated), pass digest_from_caller=True")
+    else:
+        warnings.warn("build_verdict with a caller-supplied result_digest is deprecated: pass delivered, "
+                      "the bytes the verifier read, so the digest is computed from them",
+                      DeprecationWarning, stacklevel=2)
     rows = result["rows"]
     mask = 0
     for row in rows:

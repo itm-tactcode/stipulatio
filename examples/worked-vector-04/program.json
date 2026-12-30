@@ -1,0 +1,10 @@
+{
+  "program_format": "tactcode-rules/1",
+  "input": { "kind": "file", "media_type": "application/json" },
+  "checks": [
+    { "id": "fields", "type": "json.required", "params": { "paths": ["/status", "/summary", "/translation"] } },
+    { "id": "status", "type": "json.equals", "params": { "path": "/status", "equals": "ok" } },
+    { "id": "translation", "type": "json.contains", "params": { "text": "hello" } }
+  ],
+  "combine": "all"
+}

@@ -1,4 +1,4 @@
-# Stipulatio: check-program specification, v0.8
+# Stipulatio: check-program specification, v0.9
 
 **Status:** exploratory draft. This is a prototype specification, not a standard, and it carries no stability promise. Field names and rules may change.
 
@@ -214,6 +214,7 @@ The conformance result format is:
 | v0.6 | The deadline is passed at the deadline instant. |
 | v0.7 | Crypto agility in the verdict format (`sig_suite`, optional dual signing). No change to check semantics. |
 | v0.8 | x402 binding in the verdict format (`termsHash`, `paymentInfoHash`, `salt-commit-v1`). No change to check semantics. |
+| v0.9 | Delivery hash clarified in the verdict format (stored bytes, a missing delivery is `null`, an empty input is a delivery, the signing verifier hashes bytes it read itself), a missing delivery is declared by the party running the check and never inferred from an unreadable path, the directory tree hash is fully specified (verdict format, section 2.1), and an optional signed observation statement kept next to the verdict (verdict format, sections 2.2 and 12). No change to the verdict format or check semantics. |
 | draft | JSON input (section 10): `application/json` input, `json.*` checks, stored-bytes and JCS hash rules, `MISSING_EVIDENCE`. No change to CSV input. |
 
 ## 8. Conformance
@@ -319,7 +320,7 @@ Two hashing conventions are used, and they answer different questions.
 | Hash | Bytes hashed |
 | --- | --- |
 | `contract_hash` | The contract document exactly as stored. Not a JCS hash. |
-| `result_digest`, and `deliverableHash` / `resultDigest` in `outside_verdict` | The delivered input exactly as stored. For one file, the SHA-256 of its bytes, BOM included. |
+| `result_digest`, and `deliverableHash` / `resultDigest` in `outside_verdict` | The delivered input exactly as stored. For one file, the SHA-256 of its bytes, BOM included. A missing delivery, meaning the party running the check declares that no delivered input was provided at all, is `null`; an input of zero bytes is a delivery and hashes as the empty byte string (verdict format, section 2.2). |
 | `bytes.sha256_equals` | The stored input bytes. |
 | `program_hash` | JCS of the program's `checks` array. |
 | `receipt_id`, `task_id_hash`, `reasonHash` | JCS of the objects named in the verdict format. |

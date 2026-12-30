@@ -1,10 +1,13 @@
 """Command line for the Stipulatio reference checker (JSON input, draft).
 
-    python3 -m stipulatio check --program P.json --input D.json [--contract C | --contract-hash sha256:...]
+    python3 -m stipulatio check --program P.json (--input D.json | --missing) [--contract C | --contract-hash sha256:...]
                                [--sign-seed-file SEED.hex] [--ts TS] [--out verdict.json]
     python3 -m stipulatio verify-verdict VERDICT.json [--pubkey HEX]
     python3 -m stipulatio agentkoin run ARCHIVE.tar.gz|DIR --out OUTDIR [--ts TS] [--sign-seed-file SEED.hex]
     python3 -m stipulatio agentkoin verify ARCHIVE.tar.gz|DIR --out OUTDIR [--pubkey HEX]
+    python3 -m stipulatio observe --verdict V.json (--input D | --tree DIR | --tree-preimage T) [--observer-seed-file S] [--observer-kid K] [--out observation.json]
+    python3 -m stipulatio verify-observation OBS.json --verdict V.json [--input D | --tree DIR | --tree-preimage T] [--trusted-observer HEX ...] [--cited-digest sha256:...]
+    python3 -m stipulatio tree-hash DIR
 
 Stdlib only, Python 3.10+. By default verdicts are signed with the published
 RFC 8032 TEST 1 key, which is a test key, not a production key.
@@ -14,10 +17,13 @@ from __future__ import annotations
 
 import argparse
 import os
+import hashlib
 import sys
 from pathlib import Path
 
 from . import agentkoin as A
+from . import observation as O
+from . import tree as T
 from . import jcs
 from . import verdict as V
 from .json_checks import ProgramInvalid, evaluate, validate_program
@@ -41,9 +47,43 @@ def _read_json(path: str):
     return jcs.loads(Path(path).read_bytes())
 
 
+def _same_path(x: str, y: str) -> bool:
+    px, py = Path(x), Path(y)
+    if px.resolve() == py.resolve():
+        return True
+    try:
+        return px.exists() and py.exists() and px.samefile(py)
+    except OSError:
+        return False
+
+
 def cmd_check(a) -> int:
+    if a.out and a.observation_out and _same_path(a.out, a.observation_out):
+        print("--out and --observation-out must be different files", file=sys.stderr)
+        return 2
+    if a.missing and a.input is not None:
+        print("--missing and --input cannot be used together", file=sys.stderr)
+        return 2
+    if not a.missing and a.input is None:
+        print("give --input FILE, or --missing to declare that no delivery was provided", file=sys.stderr)
+        return 2
     program = _read_json(a.program)
-    raw = None if a.input is None or not Path(a.input).exists() else Path(a.input).read_bytes()
+    raw = None
+    if a.input is not None:
+        p = Path(a.input)
+        if not p.exists() and not p.is_symlink():
+            print(f"--input {a.input}: no such file; a missing delivery must be declared with --missing",
+                  file=sys.stderr)
+            return 2
+        if p.is_symlink() and not p.exists():
+            print(f"--input {a.input}: dangling symlink; a missing delivery must be declared with --missing",
+                  file=sys.stderr)
+            return 2
+        try:
+            raw = p.read_bytes()
+        except OSError as exc:
+            print(f"cannot read --input {a.input}: {exc}", file=sys.stderr)
+            return 2
     if a.contract:
         contract_hash = V.sha256_tag(Path(a.contract).read_bytes())
     elif a.contract_hash:
@@ -57,7 +97,8 @@ def cmd_check(a) -> int:
         res = {"verdict": "INDETERMINATE", "reason_code": "PROGRAM_INVALID", "rows": [], "missing": [], "detail": str(exc)}
     digest = None if raw is None else V.sha256_tag(raw)
     try:
-        v = V.build_verdict(res, program, contract_hash, digest, a.ts, a.kid, _seed(a.sign_seed_file))
+        v = V.build_verdict(res, program, contract_hash, digest, a.ts, a.kid, _seed(a.sign_seed_file),
+                            delivered=V.MISSING if a.missing else raw)
     except (ProgramInvalid, jcs.JsonError, KeyError, TypeError) as exc:
         print(f"cannot sign: {exc}", file=sys.stderr)
         return 2
@@ -67,6 +108,27 @@ def cmd_check(a) -> int:
     else:
         sys.stdout.write(text)
     print(f"{res['verdict']} / {res['reason_code']}", file=sys.stderr)
+    if a.observation_out:
+        if raw is None:
+            stale = Path(a.observation_out)
+            if stale.is_dir():
+                print(f"no observation statement: no delivery was read, so result_digest is null; "
+                      f"{a.observation_out} is a directory and was left alone", file=sys.stderr)
+            elif stale.exists() or stale.is_symlink():
+                try:
+                    stale.unlink()
+                except OSError as exc:
+                    print(f"cannot remove the earlier observation statement at {a.observation_out}: {exc}",
+                          file=sys.stderr)
+                    return 2
+                print(f"no observation statement: no delivery was read, so result_digest is null; "
+                      f"removed the earlier file at {a.observation_out}", file=sys.stderr)
+            else:
+                print("no observation statement: no delivery was read, so result_digest is null", file=sys.stderr)
+        else:
+            stmt = O.build_observation(v, raw, _seed(a.sign_seed_file), a.kid)
+            Path(a.observation_out).write_text(A.dump(stmt))
+            print(f"observation statement written to {a.observation_out}", file=sys.stderr)
     return 0
 
 
@@ -232,18 +294,98 @@ def cmd_agentkoin_verify(a) -> int:
     return 1 if failed else 0
 
 
+
+def _delivered_arg(a) -> tuple[bytes | None, bytes | None]:
+    delivered = Path(a.input).read_bytes() if a.input else None
+    if getattr(a, "tree", None):
+        tree = T.tree_preimage(a.tree)
+    else:
+        tree = Path(a.tree_preimage).read_bytes() if a.tree_preimage else None
+    return delivered, tree
+
+
+def cmd_observe(a) -> int:
+    try:
+        verdict = _load_strict(Path(a.verdict))
+        delivered, tree = _delivered_arg(a)
+    except (OSError, jcs.JsonError, T.TreeError) as exc:
+        print(f"cannot read input: {exc}", file=sys.stderr)
+        return 2
+    data = tree if tree is not None else delivered
+    if data is None:
+        print("give --input or --tree-preimage: an observation statement is made from bytes the observer read",
+              file=sys.stderr)
+        return 2
+    try:
+        stmt = O.build_observation(verdict, data, _seed(a.observer_seed_file), a.observer_kid,
+                                   representation="tree" if tree is not None else "stored")
+    except (O.ObservationError, ValueError, KeyError, TypeError) as exc:
+        print(f"cannot build observation statement: {exc}", file=sys.stderr)
+        return 2
+    text = A.dump(stmt)
+    if a.out:
+        Path(a.out).write_text(text)
+    else:
+        sys.stdout.write(text)
+    print(f"observation digest {O.observation_digest(stmt)}", file=sys.stderr)
+    return 0
+
+
+def cmd_verify_observation(a) -> int:
+    try:
+        stmt = _load_strict(Path(a.observation))
+        verdict = _load_strict(Path(a.verdict))
+    except (OSError, jcs.JsonError) as exc:
+        print(f"FAIL cannot read input: {exc}")
+        return 1
+    try:
+        delivered, tree = _delivered_arg(a)
+    except (OSError, T.TreeError) as exc:
+        print(f"FAIL cannot read input: {exc}")
+        return 1
+    problems = O.verify_observation(stmt, verdict, delivered=delivered, tree_preimage=tree,
+                                    trusted_observers=set(a.trusted_observer or []),
+                                    cited_digest=a.cited_digest)
+    for pr in problems:
+        print("FAIL " + pr)
+    if problems:
+        print(f"{len(problems)} problem(s)")
+        return 1
+    print("observation statement checks out")
+    try:
+        print(f"observation digest {O.observation_digest(stmt)}")
+    except (TypeError, ValueError, jcs.JsonError):
+        pass
+    return 0
+
+def cmd_tree_hash(a) -> int:
+    try:
+        preimage = T.tree_preimage(a.directory)
+    except T.TreeError as exc:
+        print(f"tree rejected: {exc}", file=sys.stderr)
+        return 2
+    sys.stdout.write("sha256:" + hashlib.sha256(preimage).hexdigest() + "\n")
+    print(f"byte_length {len(preimage)}", file=sys.stderr)
+    if a.preimage_out:
+        Path(a.preimage_out).write_bytes(preimage)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python3 -m stipulatio", description=LABEL)
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check", help="evaluate a JSON-input program and sign a verdict")
     c.add_argument("--program", required=True)
     c.add_argument("--input")
+    c.add_argument("--missing", action="store_true",
+                   help="declare that no delivery was provided; signs FAIL / OUTPUT_ABSENT with result_digest null")
     c.add_argument("--contract")
     c.add_argument("--contract-hash")
     c.add_argument("--ts", default=A.DEFAULT_TS)
     c.add_argument("--kid", default="stipulatio-json-input-test-ed25519-01")
     c.add_argument("--sign-seed-file")
     c.add_argument("--out")
+    c.add_argument("--observation-out", help="also write an observation statement signed with the verdict key")
     vv = sub.add_parser("verify-verdict", help="verify one signed verdict offline")
     vv.add_argument("verdict")
     vv.add_argument("--pubkey")
@@ -259,11 +401,40 @@ def main(argv=None) -> int:
     v.add_argument("archive")
     v.add_argument("--out", required=True)
     v.add_argument("--pubkey")
+    ob = sub.add_parser("observe", help="sign an observation statement for a verdict, from the delivered bytes")
+    ob.add_argument("--verdict", required=True)
+    obg = ob.add_mutually_exclusive_group(required=True)
+    obg.add_argument("--input", help="delivered file, hashed as stored")
+    obg.add_argument("--tree-preimage", help="directory tree-hash preimage (verdict format section 2.1)")
+    obg.add_argument("--tree", help="delivered directory; its tree hash is computed (verdict format section 2.1)")
+    ob.add_argument("--observer-seed-file")
+    ob.add_argument("--observer-kid", default="stipulatio-observer-test-ed25519-01")
+    ob.add_argument("--out")
+    vo = sub.add_parser("verify-observation", help="check an observation statement against a verdict")
+    vo.add_argument("observation")
+    vo.add_argument("--verdict", required=True)
+    vog = vo.add_mutually_exclusive_group()
+    vog.add_argument("--input", help="delivered file the settler holds, hashed as stored")
+    vog.add_argument("--tree-preimage", help="directory tree-hash preimage the settler holds; required for a tree statement unless --tree is given")
+    vog.add_argument("--tree", help="delivered directory the settler holds; its tree hash is computed; required for a tree statement unless --tree-preimage is given")
+    vo.add_argument("--trusted-observer", action="append", metavar="HEX",
+                    help="observer public key the settler trusts; may be repeated")
+    vo.add_argument("--cited-digest",
+                    help="observation digest cited for this verdict; required when the observer is not the verdict signer")
+    th = sub.add_parser("tree-hash", help="compute the directory tree hash (verdict format section 2.1)")
+    th.add_argument("directory")
+    th.add_argument("--preimage-out", help="also write the tree-hash preimage to this file")
     a = ap.parse_args(argv)
     if a.cmd == "check":
         return cmd_check(a)
     if a.cmd == "verify-verdict":
         return cmd_verify_verdict(a)
+    if a.cmd == "observe":
+        return cmd_observe(a)
+    if a.cmd == "tree-hash":
+        return cmd_tree_hash(a)
+    if a.cmd == "verify-observation":
+        return cmd_verify_observation(a)
     return cmd_agentkoin_run(a) if a.akcmd == "run" else cmd_agentkoin_verify(a)
 
 

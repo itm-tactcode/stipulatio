@@ -1,0 +1,19 @@
+stipulatio ricardian contract
+version: 1
+
+---
+The buyer locks 1 mock credits in escrow only after both parties sign this document. The deadline is 2027-12-31T00:00:00Z. That instant counts as passed. If every acceptance check passes before the deadline, the credits are released to the seller. If any check fails, or the deadline has passed, the buyer is refunded. The good is a JSON deliverable: Worked vector 04.
+
+Check fields is a json.required check. It passes only when that checker's own predicate succeeds on the parameters in the terms.
+
+Check status is a json.equals check. It passes only when that checker's own predicate succeeds on the parameters in the terms.
+
+Check translation is a json.contains check. It passes only when that checker's own predicate succeeds on the parameters in the terms.
+
+Not covered:
+- These checks prove only what they test.
+- A buyer can write checks the seller cannot pass. Signing is the seller's agreement to the checks in this document.
+- Subjective quality is not covered.
+
+---
+{"attachments":{"eval_sha256":null,"schema_sha256":null,"spot_check_commitment_sha256":null,"tests_sha256":null},"buyer_id":"worked-vector-buyer","checks":[{"id":"fields","params":{"paths":["/status","/summary","/translation"]},"type":"json.required"},{"id":"status","params":{"equals":"ok","path":"/status"},"type":"json.equals"},{"id":"translation","params":{"text":"hello"},"type":"json.contains"}],"deadline":"2027-12-31T00:00:00Z","deliverable":"json","price":1,"program_hash":"sha256:4e49204196c173a2302343579b4b1ecd9ce1172b21af4a02a8fcff284bc70cea","seller_id":"worked-vector-seller"}

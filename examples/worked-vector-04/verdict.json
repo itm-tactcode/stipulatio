@@ -1,0 +1,64 @@
+{
+  "receipt_version": "0.1",
+  "receipt_id": "sha256:5d175f753c68f3effc1e4d342491c20f6b044697fdc611c65d77440361e5cf80",
+  "task_id_hash": "sha256:81ef3f1069159aeab28fb8365d4238162ddb75a3e7bdfb77e61bd7d8e73a6f6a",
+  "verdict": "PASS",
+  "confidence": 1,
+  "reason_code": "SPEC_MATCH",
+  "ts": "2026-12-23T00:00:00.000000Z",
+  "verifier_kid": "stipulatio-worked-vector-ed25519-01",
+  "sig_alg": "Ed25519",
+  "sig": "GrB0FCW00GCfeGTvMxQNJqgHZbODKXywlyx6U790PEmk9M4ktpA7hDXjSNQPaN-DRk5lgdANlPZY0slrTOtaBQ",
+  "_ext": {
+    "tactcode": {
+      "schema_id": "tactcode.verdict.v0",
+      "tier": "cheap",
+      "contract_hash": "sha256:eaae122c2a9a1770fcb594c17b3175164e53d44389eae54a580d85a01bd976f9",
+      "program_hash": "sha256:4e49204196c173a2302343579b4b1ecd9ce1172b21af4a02a8fcff284bc70cea",
+      "runtime": {
+        "name": "tactcode-rules-json",
+        "version": "0.1.0",
+        "library_sha256": "sha256:43349293bfd6f03050edfab1fd609b7435f5b9fa94dd642b02d878c637364ead"
+      },
+      "result_digest": "sha256:76b5b6d5878395d65175b3fa934e9d2b856958325ff4d78d5a6b3203c38ac6ad",
+      "checks": [
+        {
+          "index": 0,
+          "id": "fields",
+          "type": "json.required",
+          "passed": true,
+          "detail": "all paths present"
+        },
+        {
+          "index": 1,
+          "id": "status",
+          "type": "json.equals",
+          "passed": true,
+          "detail": "value at /status equals the expected value"
+        },
+        {
+          "index": 2,
+          "id": "translation",
+          "type": "json.contains",
+          "passed": true,
+          "detail": "text found"
+        }
+      ],
+      "limits_declared": {
+        "cpu_ms": null,
+        "memory_bytes": null,
+        "input_bytes": null
+      },
+      "verifier_pubkey": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+      "outside_verdict": {
+        "paymentInfoHash": null,
+        "termsHash": null,
+        "deliverableHash": "0x76b5b6d5878395d65175b3fa934e9d2b856958325ff4d78d5a6b3203c38ac6ad",
+        "resultDigest": "0x76b5b6d5878395d65175b3fa934e9d2b856958325ff4d78d5a6b3203c38ac6ad",
+        "passMask": 7,
+        "payoutBps": 10000,
+        "reasonHash": "0x8c13c0718d45a84d072832c94056c1cde9304ebff875e81ee71ac89d97974a45"
+      }
+    }
+  }
+}

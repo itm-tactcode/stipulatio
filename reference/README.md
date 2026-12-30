@@ -9,7 +9,9 @@ CSV input is not handled here. The v0.8 CSV semantics, the conformance vectors a
 | Path | Contents |
 | --- | --- |
 | `stipulatio/json_checks.py` | JSON loader rules, JSON pointers, JSON equality, the `json.*` checks and result rules. |
-| `stipulatio/verdict.py` | Builds and verifies signed Stipulatio verdicts (verdict format v0.8). |
+| `stipulatio/verdict.py` | Builds and verifies signed Stipulatio verdicts (verdict format v0.8). From v0.9, `build_verdict` takes `delivered`, the delivered bytes the verifier read, and computes `result_digest` from them. |
+| `stipulatio/tree.py` | Directory tree hash (verdict format, section 2.1), and a check that bytes are a well-formed tree-hash preimage. |
+| `stipulatio/observation.py` | Builds and checks optional signed observation statements kept next to a verdict (verdict format v0.9, section 12). |
 | `stipulatio/agentkoin.py` | Archive and manifest verification, mapping from `verify-bundle-criteria/v1`, comparison with the published dry-run output. |
 | `stipulatio/jcs.py`, `stipulatio/ed25519.py` | Strict JSON loading with JCS, and Ed25519 sign and verify. |
 | `stipulatio/__main__.py` | Command line. |
@@ -38,6 +40,31 @@ python3 -m stipulatio check --program program.json --input deliverable.json --co
 python3 -m stipulatio verify-verdict verdict.json
 ```
 
+## Observation statements (v0.9)
+
+An observation statement is an optional signed record kept next to a verdict. It states that an observer read the delivered bytes and computed `result_digest` from them, with the byte length and representation.
+
+```sh
+# Sign a statement for an existing verdict. The observer key defaults to the published RFC 8032 TEST 1 key.
+python3 -m stipulatio observe --verdict verdict.json --input deliverable.json --out observation.json
+
+# Or write one, signed with the verdict key, while checking:
+python3 -m stipulatio check --program program.json --input deliverable.json --contract contract.txt \
+  --out verdict.json --observation-out observation.json
+
+# Check a statement against its verdict. --trusted-observer names an observer key other than the verdict signer.
+python3 -m stipulatio verify-observation observation.json --verdict verdict.json --input deliverable.json \
+  --trusted-observer HEX --cited-digest sha256:...
+```
+
+For a directory, pass `--tree DIR` to compute its tree hash, or `--tree-preimage` with the tree-hash preimage, instead of `--input`. A `--tree-preimage` file that is not a well-formed preimage (section 2.1) is rejected. To verify a tree statement, `verify-observation` requires `--tree` or `--tree-preimage`. `python3 -m stipulatio tree-hash DIR` prints the tree hash, or the rejection reason. When no delivery was read, `check --observation-out` writes no statement, because `result_digest` is `null`.
+
+`build_verdict` computes `result_digest` from `delivered`, the bytes the verifier read. Passing only `result_digest` is refused unless the caller also passes `digest_from_caller=True`. That path signs a digest the caller supplies, which the signing verifier must not do (verdict format, section 2.2). It is deprecated, emits a `DeprecationWarning`, and is kept only for existing callers. If `delivered` and `result_digest` are both given, they must agree.
+
+When the observer is not the verdict signer, `verify-observation` needs `--cited-digest` with the observation digest cited in the settler's deal record (verdict format, section 12.5, step 7).
+
+When no delivery was read, `check --observation-out PATH` removes an existing file at `PATH`, so that an earlier statement is not left next to a verdict whose `result_digest` is `null`. `check` refuses to run if `--out` and `--observation-out` name the same file.
+
 Use `--contract-hash sha256:...` instead of `--contract` when the contract hash is already known.
 
 ## Signing key
@@ -64,3 +91,17 @@ python3 -m unittest discover -s tests
 ```
 
 or `python3 -m pytest tests` if pytest is installed.
+
+## Missing delivery (v0.9)
+
+A missing delivery is declared by the party running the check. It is never inferred from a path that does not exist or cannot be read.
+
+- `check` needs either `--input FILE` or `--missing`. With `--missing` it signs FAIL / `OUTPUT_ABSENT` with `result_digest` `null`.
+- If `--input` names a path that does not exist, a dangling symlink, or a file that cannot be read, `check` prints one error line, exits with 2, and writes no verdict or observation statement. The same holds when neither `--input` nor `--missing` is given, and when both are given.
+- In the library, pass `delivered=verdict.MISSING` to `build_verdict` to declare a missing delivery. `delivered=None` raises `TypeError`, so a failed read that returns `None` cannot be signed as a missing delivery by accident.
+
+## Directory tree hash (v0.9)
+
+`stipulatio.tree.tree_preimage(dir)` returns the preimage and `tree_hash(dir)` the `"sha256:"` digest. Both raise `TreeError`, whose `reason` is the rejection reason, when the directory breaks the rules in verdict format section 2.1. `preimage_problem(bytes)` checks that bytes are a well-formed preimage. The conformance cases are in [`conformance/tree-hash/`](../conformance/tree-hash/).
+
+Hidden entries, `__pycache__` and `__MACOSX` are not covered by the tree hash, so changing them does not change `result_digest`. Do not put deliverable content there. These entries are still examined, and a symbolic link or another non-regular file inside them rejects the tree. The tree is read through directory file descriptors without following symbolic links; on a platform without `O_NOFOLLOW` and `O_DIRECTORY`, hashing a directory fails with an `unsupported_platform` error.

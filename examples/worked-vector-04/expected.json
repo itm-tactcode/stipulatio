@@ -1,0 +1,22 @@
+{
+  "verdict": "PASS",
+  "reason_code": "SPEC_MATCH",
+  "result_digest": "sha256:76b5b6d5878395d65175b3fa934e9d2b856958325ff4d78d5a6b3203c38ac6ad",
+  "delivery_jcs_sha256": "sha256:64b96a4e98c7a64e3d652fc68514a58cb4f3d256fd173a753221aa5458b4a7e5",
+  "program_hash": "sha256:4e49204196c173a2302343579b4b1ecd9ce1172b21af4a02a8fcff284bc70cea",
+  "contract_hash": "sha256:eaae122c2a9a1770fcb594c17b3175164e53d44389eae54a580d85a01bd976f9",
+  "passMask": 7,
+  "reasonHash": "0x8c13c0718d45a84d072832c94056c1cde9304ebff875e81ee71ac89d97974a45",
+  "payoutBps": 10000,
+  "task_id_hash": "sha256:81ef3f1069159aeab28fb8365d4238162ddb75a3e7bdfb77e61bd7d8e73a6f6a",
+  "receipt_id": "sha256:5d175f753c68f3effc1e4d342491c20f6b044697fdc611c65d77440361e5cf80",
+  "verifier_pubkey": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+  "representation": "stored",
+  "byte_length": 91,
+  "observation_signing_input": "sha256:f3d7d4eda86761da4217920954f88121c1612f32fac0b6f9bdff5c12afae753b",
+  "observer_pubkey": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+  "observation_digest": "sha256:844eef8c974d3deb6aa740565d97a9adc720d8adc72ca7f79cf7dfb6a2353fa6",
+  "trusted_observers": [
+    "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
+  ]
+}

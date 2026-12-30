@@ -483,6 +483,22 @@ class Checks(unittest.TestCase):
             self.assertEqual(v.returncode, 0, v.stdout)
 
 
+PINNED_BASE = "b8d6b4748fc74744f48d34ddb4fc8c7cba67acd2"
+EXPECTED_V09_ADDITIONS = (
+    "conformance/tree-hash/README.md",
+    "conformance/tree-hash/cases.json",
+    "examples/worked-vector-04/README.md",
+    "examples/worked-vector-04/contract.txt",
+    "examples/worked-vector-04/delivery.json",
+    "examples/worked-vector-04/expected.json",
+    "examples/worked-vector-04/observation.json",
+    "examples/worked-vector-04/observer-seed.hex",
+    "examples/worked-vector-04/program.json",
+    "examples/worked-vector-04/verdict.json",
+    "examples/worked-vector-04/verify.py",
+)
+
+
 class ExistingVectorsUnchanged(unittest.TestCase):
     def test_worked_vectors(self):
         for n, count in (("worked-vector-01", "15/15"), ("worked-vector-02", "21/21")):
@@ -494,13 +510,44 @@ class ExistingVectorsUnchanged(unittest.TestCase):
             self.assertIn(count + " checks passed", r.stdout)
 
     def test_v08_files_unchanged_except_additions(self):
-        r = subprocess.run(["git", "diff", "--stat", "main", "--", "examples", "conformance"],
-                           cwd=ROOT, capture_output=True, text=True)
-        if r.returncode != 0:
-            self.skipTest("not a git checkout")
-        self.assertEqual(r.stdout.strip(), "")
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
 
+        base = PINNED_BASE
+        if git("cat-file", "-e", base + "^{commit}").returncode != 0:
+            base = "main"
+            if git("rev-parse", "--verify", "--quiet", "main^{commit}").returncode != 0:
+                self.fail(f"cannot check existing examples and conformance files: neither commit {PINNED_BASE} "
+                          f"nor a local main ref is available")
 
+        def changes(rev, *paths):
+            r = git("diff", "--no-renames", "--name-status", "-z", rev, "--", *paths)
+            if r.returncode != 0:
+                self.fail(f"git diff against {rev} failed: {r.stderr.strip()}")
+            parts = r.stdout.split("\0")
+            if parts and parts[-1] == "":
+                parts.pop()
+            return list(zip(parts[0::2], parts[1::2]))
+
+        protected = ("examples/worked-vector-01", "examples/worked-vector-02", "conformance/v0")
+        u = git("ls-files", "--others", "--exclude-standard", "-z", "--", "examples", "conformance")
+        if u.returncode != 0:
+            self.fail(f"git ls-files failed: {u.stderr.strip()}")
+        untracked = [x for x in u.stdout.split("\0") if x]
+
+        diff = changes(base, "examples", "conformance")
+        changed = [f"{status} {path}" for status, path in diff if status != "A"]
+        self.assertEqual(changed, [], "existing examples or conformance files were changed or removed")
+
+        expected = set(EXPECTED_V09_ADDITIONS)
+        added = {path for status, path in diff if status == "A"} | set(untracked)
+        self.assertEqual(sorted(added - expected), [], "unexpected new examples or conformance files")
+
+        touched = [f"{status} {path}" for status, path in diff
+                   if any(path == d or path.startswith(d + "/") for d in protected)]
+        touched += [f"untracked {path}" for path in untracked
+                    if any(path == d or path.startswith(d + "/") for d in protected)]
+        self.assertEqual(touched, [], "worked vectors 01 and 02 and conformance/v0 must not change")
 
 def resign(v: dict, seed: bytes = V.TEST_SEED) -> dict:
     """Recompute task_id_hash, receipt_id and the signature after editing a verdict."""
