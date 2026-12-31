@@ -1,0 +1,28 @@
+{
+  "checks": [
+    {
+      "id": "req",
+      "params": {
+        "paths": [
+          "/summary"
+        ]
+      },
+      "type": "json.required"
+    },
+    {
+      "id": "ev",
+      "params": {
+        "path": "/attestation/tx_hash"
+      },
+      "type": "json.evidence"
+    }
+  ],
+  "input": {
+    "kind": "file",
+    "media_type": "application/json"
+  },
+  "limits": {
+    "input_bytes": 16384
+  },
+  "program_format": "tactcode-rules/1"
+}

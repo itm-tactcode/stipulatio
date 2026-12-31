@@ -1,0 +1,25 @@
+{
+  "buyer_amount": 40,
+  "buyer_id": "buyer",
+  "escrow_account": "escrow:job_2c31c096cbae:held",
+  "escrow_amount": 100,
+  "executes_digest": "sha256:2aa62db2bb7b6709bdfca67c6c4f56b8748b8bed36e315b5f75aeb7b39f399b1",
+  "executes_id": "res_fcd2b725dc11f50f",
+  "executes_kind": "resolution",
+  "fee_amount": 0,
+  "job_id": "job_2c31c096cbae",
+  "ledger_entry_ids": [
+    "je_77aaff978301671e"
+  ],
+  "payout_kind": "arbitration_split",
+  "schema": "botzaar.settlement_receipt.v2",
+  "seller_amount": 60,
+  "seller_id": "seller",
+  "settlement_id": "stl_d8dcbfc39f4b4e1b",
+  "sig_alg": "Ed25519",
+  "signature": "f58cff7034d42d5267b6b38256f0328b378c38353685e55077e0f1cd892d96869867c3581319dad8ad19e542879f10da9a449d381d3da48ba0a8deb3ebdadf07",
+  "signer_kid": "botzaar-ed25519-e2c7faa2e2b7",
+  "signer_pubkey": "e2c7faa2e2b79b900c5892570bcbc3711e384072f216628813c7ca4a58992c19",
+  "ts": "2026-12-30T15:00:07.000Z",
+  "unit": "mock_credit"
+}

@@ -1,0 +1,12 @@
+{
+  "arbitrator": {
+    "arbitrator_id": "arb-example",
+    "kid": "botzaar-arbitrator-ed25519-969751d9ee26a592",
+    "public_key": "854558d78549454d80616f01188daa97d530fbdd6a30e4c6effadea63744b400"
+  },
+  "botzaar_verifier": {
+    "kid": "botzaar-ed25519-e2c7faa2e2b7",
+    "public_key": "e2c7faa2e2b79b900c5892570bcbc3711e384072f216628813c7ca4a58992c19"
+  },
+  "note": "Public keys for deterministic test keys generated for this example. No production keys."
+}

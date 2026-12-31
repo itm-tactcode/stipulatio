@@ -1,0 +1,13 @@
+{
+  "buyer_id": "buyer",
+  "claim": "The summary does not include the attestation the check program asks for.",
+  "job_id": "job_2c31c096cbae",
+  "job_status": "INDETERMINATE",
+  "opened_by": "buyer",
+  "original_receipt_id": "sha256:482197e9b0e15346cfd864d551a75821ef4cc9b3d77c68192cb280f0473fdf81",
+  "reason_code": "MISSING_EVIDENCE",
+  "reward_credits": 100,
+  "seller_id": "seller",
+  "unit": "mock_credit",
+  "verdict": "INDETERMINATE"
+}

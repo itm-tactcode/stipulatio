@@ -1,0 +1,21 @@
+{
+  "arbitrator_id": "arb-example",
+  "arbitrator_kid": "botzaar-arbitrator-ed25519-969751d9ee26a592",
+  "arbitrator_pubkey": "854558d78549454d80616f01188daa97d530fbdd6a30e4c6effadea63744b400",
+  "decision": "SPLIT",
+  "decision_id": "dec_2e1f9983b06bf5c1",
+  "deliverable_digest": "sha256:b308960b9ffb9d8fbbaae3c6844da2c2fb11de6ea3ceb14be5d1943781b5e407",
+  "job_id": "job_2c31c096cbae",
+  "original_receipt_id": "sha256:482197e9b0e15346cfd864d551a75821ef4cc9b3d77c68192cb280f0473fdf81",
+  "reason": "Summary delivered but attestation missing; split the escrow",
+  "schema": "botzaar.arbitration_decision.v2",
+  "sig_alg": "Ed25519",
+  "signature": "a28d8f28ad62227b4013685beef9eb6c09d02b0ac3d053b1720ca29c1da0f735bedacebb7a2c39109befc60cd3cad0c9983c1baa2b15e079634c326a2649c304",
+  "split": {
+    "buyer_amount": 40,
+    "seller_amount": 60,
+    "seller_bps": 6000,
+    "unit": "mock_credit"
+  },
+  "ts": "2026-12-30T15:00:06.000Z"
+}

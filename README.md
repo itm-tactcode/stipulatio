@@ -10,6 +10,7 @@ A buyer commits to a check program before funds lock: deterministic JSON-rule an
 - [`examples/worked-vector-01/`](examples/worked-vector-01/): a FAIL vector with the delivered bytes, the contract document, the pinned program, expected values, the signed verdict, and a standalone verifier.
 - [`examples/worked-vector-02/`](examples/worked-vector-02/): a PASS vector for an x402 payment, with `termsHash`, the `salt-commit-v1` salt and `paymentInfoHash` populated, and a standalone verifier.
 - [`examples/worked-vector-04/`](examples/worked-vector-04/): a PASS vector for a JSON delivery, with an observation statement signed by a separate observer key, and a standalone verifier.
+- [`examples/dispute-to-payout/`](examples/dispute-to-payout/): an INDETERMINATE verdict followed by an arbitrator-signed decision, a marketplace resolution and a payout receipt, with an offline verifier. The marketplace records are outside the Stipulatio specification.
 - [`reference/`](reference/): a reference checker for the draft JSON input rules (check-program.md, section 10), with an offline runner for AgentKoin's `verify-bundle` fixture archive. Standard library only.
 
 **Status:** prototype. This is exploratory work, not production software, and it comes with no stability promise.

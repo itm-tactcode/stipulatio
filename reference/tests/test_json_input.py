@@ -499,6 +499,20 @@ EXPECTED_V09_ADDITIONS = (
 )
 
 
+EXPECTED_DISPUTE_EXAMPLE_ADDITIONS = (
+    "examples/dispute-to-payout/README.md",
+    "examples/dispute-to-payout/decision.json",
+    "examples/dispute-to-payout/delivered.json",
+    "examples/dispute-to-payout/dispute.json",
+    "examples/dispute-to-payout/program.json",
+    "examples/dispute-to-payout/public-keys.json",
+    "examples/dispute-to-payout/resolution.json",
+    "examples/dispute-to-payout/settlement-receipt.json",
+    "examples/dispute-to-payout/verdict.json",
+    "examples/dispute-to-payout/verify_standalone.py",
+)
+
+
 class ExistingVectorsUnchanged(unittest.TestCase):
     def test_worked_vectors(self):
         for n, count in (("worked-vector-01", "15/15"), ("worked-vector-02", "21/21")):
@@ -539,7 +553,7 @@ class ExistingVectorsUnchanged(unittest.TestCase):
         changed = [f"{status} {path}" for status, path in diff if status != "A"]
         self.assertEqual(changed, [], "existing examples or conformance files were changed or removed")
 
-        expected = set(EXPECTED_V09_ADDITIONS)
+        expected = set(EXPECTED_V09_ADDITIONS) | set(EXPECTED_DISPUTE_EXAMPLE_ADDITIONS)
         added = {path for status, path in diff if status == "A"} | set(untracked)
         self.assertEqual(sorted(added - expected), [], "unexpected new examples or conformance files")
 

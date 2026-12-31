@@ -1,0 +1,57 @@
+{
+  "_ext": {
+    "tactcode": {
+      "checks": [
+        {
+          "detail": "all paths present",
+          "id": "req",
+          "index": 0,
+          "passed": true,
+          "type": "json.required"
+        },
+        {
+          "detail": "evidence missing at /attestation/tx_hash",
+          "id": "ev",
+          "index": 1,
+          "passed": false,
+          "type": "json.evidence"
+        }
+      ],
+      "contract_hash": "sha256:082a32c4afc81f61873093300ec1c14684930ab6e6972c39d6c9b917fad9f8e4",
+      "limits_declared": {
+        "cpu_ms": null,
+        "input_bytes": 16384,
+        "memory_bytes": null
+      },
+      "outside_verdict": {
+        "deliverableHash": "0xb308960b9ffb9d8fbbaae3c6844da2c2fb11de6ea3ceb14be5d1943781b5e407",
+        "passMask": 1,
+        "paymentInfoHash": null,
+        "payoutBps": 0,
+        "reasonHash": "0xc001ef4cf9f537ee46e5815b15f49089b1832f0f4db242d9f029a6771743e2a9",
+        "resultDigest": "0xb308960b9ffb9d8fbbaae3c6844da2c2fb11de6ea3ceb14be5d1943781b5e407",
+        "termsHash": null
+      },
+      "program_hash": "sha256:5629d7d62278e7cc8e3a6619ffacf37b964b1ff556f3dce556e9aba38c3e4ef1",
+      "result_digest": "sha256:b308960b9ffb9d8fbbaae3c6844da2c2fb11de6ea3ceb14be5d1943781b5e407",
+      "runtime": {
+        "library_sha256": "sha256:43349293bfd6f03050edfab1fd609b7435f5b9fa94dd642b02d878c637364ead",
+        "name": "tactcode-rules-json",
+        "version": "0.1.0"
+      },
+      "schema_id": "tactcode.verdict.v0",
+      "tier": "cheap",
+      "verifier_pubkey": "e2c7faa2e2b79b900c5892570bcbc3711e384072f216628813c7ca4a58992c19"
+    }
+  },
+  "confidence": 0,
+  "reason_code": "MISSING_EVIDENCE",
+  "receipt_id": "sha256:482197e9b0e15346cfd864d551a75821ef4cc9b3d77c68192cb280f0473fdf81",
+  "receipt_version": "0.1",
+  "sig": "v6Hq5tX2PF1utleTEPULBzvuvLLXpzh3aFacN2OfaC38wX1RrSYB0b0mxbEw6X_QvD5gYy9-DZIQQ3ccaoDeBQ",
+  "sig_alg": "Ed25519",
+  "task_id_hash": "sha256:08b4698490254b618b903c126d6370e5d8c35013ab593fac7dce0f1c169ab222",
+  "ts": "2026-12-30T15:00:04Z",
+  "verdict": "INDETERMINATE",
+  "verifier_kid": "botzaar-ed25519-e2c7faa2e2b7"
+}
