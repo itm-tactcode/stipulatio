@@ -1,12 +1,12 @@
 # DRAFT PROPOSAL: non-deterministic arbitration for Stipulatio
 
-**This is a non-normative draft proposal. It is separate from the Stipulatio v0.8 specification and does not change it.** Nothing here is required of a v0.8 implementation. If parts of it are adopted, they would become an optional profile or a later version.
+**This is a non-normative draft proposal. It is separate from the Stipulatio v0.9 specification and does not change it.** Nothing here is required of a v0.9 implementation. If parts of it are adopted, they would become an optional profile or a later version.
 
 The key words MUST, MUST NOT, SHOULD and MAY are to be interpreted as in RFC 2119.
 
 ## 1. Motivation
 
-Stipulatio v0.8 settles a deal with a deterministic check program. The program is declarative, runs without I/O, a clock or randomness, and is pinned by `program_hash`. That path is strong, but it leaves three gaps around it.
+Stipulatio v0.9 settles a deal with a deterministic check program. The program is declarative, runs without I/O, a clock or randomness, and is pinned by `program_hash`. That path is strong, but it leaves three gaps around it.
 
 First, the terms themselves are agreed before signing. If a party is an automated agent, the other side's messages can try to steer it into terms its owner would not accept.
 
@@ -21,14 +21,14 @@ This proposal addresses these gaps with a standing mandate signed once by each p
 In scope:
 
 - a standing mandate that bounds what an agent may agree to;
-- a typed deal terms language and negotiation messages that compile to v0.8 check programs;
+- a typed deal terms language and negotiation messages that compile to v0.9 check programs;
 - judge templates, identifier renaming and an optional consistency check for judge input;
 - an escalation ladder for INDETERMINATE cases, with deadlines and fallbacks;
 - settlement rules for escalated cases.
 
 Out of scope:
 
-- changing the v0.8 verdict format, check semantics or vectors;
+- changing the v0.9 verdict format, check semantics or vectors;
 - payment rails, escrow contracts and fees;
 - judge registries, reputation, Sybil resistance and key custody, which are operator concerns;
 - buggy specifications that both parties signed, and fraud outside the signed terms. These stay outside the protocol.
@@ -39,7 +39,7 @@ Out of scope:
 - **Mandate**: a standing policy signed once by a principal, reused across deals and revocable.
 - **Deal document**: a closed, typed JSON description of a deal's terms.
 - **Judge clause**: a clause in a deal document that names a pinned judge template instead of compiling to a check.
-- **Rung**: one step of an escalation ladder, such as a single judge, a panel, an arbiter service or a human.
+- **Rung**: one step of an escalation ladder, such as a single judge, a panel, an arbiter service, a human or a mediator.
 - **Settler**: the party that moves funds based on verdicts. For x402 deals this is the escrow operator.
 
 ## 4. Standing mandate
@@ -97,17 +97,17 @@ A deal document names the deliverable, the declared columns and their types, the
 }
 ```
 
-Check clauses use typed clause types rather than raw v0.8 checks. For data, the clause types are `data.exact_bytes`, `data.columns`, `data.column_type`, `data.column_range`, `data.column_enum`, `data.column_format`, `data.row_count`, `data.null_rate`, `data.row_rule` and `data.ordered_by`. The compiler writes any JSON Schema itself and never copies annotation keywords such as `description` or `title` from a party.
+Check clauses use typed clause types rather than raw v0.9 checks. For data, the clause types are `data.exact_bytes`, `data.columns`, `data.column_type`, `data.column_range`, `data.column_enum`, `data.column_format`, `data.row_count`, `data.null_rate`, `data.row_rule` and `data.ordered_by`. The compiler writes any JSON Schema itself and never copies annotation keywords such as `description` or `title` from a party.
 
 ### 5.2 Code deliveries
 
-A code delivery is represented as a CSV file of one of two kinds: a manifest with `path` and `sha256` columns, or a test report. The code clause types are `code.manifest`, `code.file_count`, `code.path_format`, `code.hash_format`, `code.paths_ordered` and `code.test_report`, and they compile to ordinary v0.8 checks over that CSV. v0.8 cannot express "the manifest lists this path with this hash", so pinning the exact manifest with `data.exact_bytes` is the way to fix exact contents.
+A code delivery is represented as a CSV file of one of two kinds: a manifest with `path` and `sha256` columns, or a test report. The code clause types are `code.manifest`, `code.file_count`, `code.path_format`, `code.hash_format`, `code.paths_ordered` and `code.test_report`, and they compile to ordinary v0.9 checks over that CSV. v0.9 cannot express "the manifest lists this path with this hash", so pinning the exact manifest with `data.exact_bytes` is the way to fix exact contents.
 
 ### 5.3 Compilation and hashes
 
-Compilation turns the check clauses into a v0.8 program. Several clauses can fold into one check: schema-shaping clauses become one `dataset.schema` check, and repeated row-count, null-rate, row-rule and ordering clauses merge into one check each. A deal MUST compile to at least one deterministic check.
+Compilation turns the check clauses into a v0.9 program. Several clauses can fold into one check: schema-shaping clauses become one `dataset.schema` check, and repeated row-count, null-rate, row-rule and ordering clauses merge into one check each. A deal MUST compile to at least one deterministic check.
 
-`deal_hash` is `"sha256:"` + SHA-256 of the JCS of the whole deal document. `program_hash` keeps its v0.8 definition, the SHA-256 of the JCS of the compiled `checks` array. Judge clauses are not part of the `checks` array, so they do not change `program_hash`; they are committed through `deal_hash`.
+`deal_hash` is `"sha256:"` + SHA-256 of the JCS of the whole deal document. `program_hash` keeps its v0.9 definition, the SHA-256 of the JCS of the compiled `checks` array. Judge clauses are not part of the `checks` array, so they do not change `program_hash`; they are committed through `deal_hash`.
 
 A contract that uses the deal language SHOULD carry `deal_hash`, absent rather than `null` when unused. A verifier that has the deal document recomputes `deal_hash`, recompiles the deal and checks that the compiled checks hash to `program_hash`.
 
@@ -156,11 +156,13 @@ Only a case whose latest deterministic verdict is INDETERMINATE goes to the ladd
 
 ### 7.2 Rungs
 
-Each deal names its own ladder, an ordered list of rungs. A rung can be a single judge, a mixed-model judge panel, an arbiter service, or a human. A human rung is optional, and a deal can leave it out, or have no rungs at all, without any change to these rules.
+Each deal names its own ladder, an ordered list of rungs. A rung can be a single judge, a mixed-model judge panel, an arbiter service, a human, or a mediator. A human rung is optional, and a deal can leave it out, or have no rungs at all, without any change to these rules.
 
-Every rung pins its profile. For an AI judge or panel, that is the provider, model id and snapshot or weights hash, system prompt, rubric, output schema, decision rule and view recipe, and for a panel its size, diversity and vote rule. For an arbiter service or a human, it is the identity and signing key. The ladder is part of the escalation profile, together with `escalate_within_s`, `unresolved`, and optionally `judge_value_cap` and a challenge window. `escalation_hash` is `"sha256:"` + SHA-256 of the JCS of the escalation profile.
+Every rung pins its profile. For an AI judge or panel, that is the provider, model id and snapshot or weights hash, system prompt, rubric, output schema, decision rule and view recipe, and for a panel its size, diversity and vote rule. For an arbiter service, a human or a mediator, it is the identity and signing key. The ladder is part of the escalation profile, together with `escalate_within_s`, `unresolved`, and optionally `judge_value_cap` and a challenge window. `escalation_hash` is `"sha256:"` + SHA-256 of the JCS of the escalation profile.
 
 The contract carries `escalation_hash`, and a verdict for such a contract carries `_ext.tactcode.escalation_hash` and an `escalation_hash` member in the `task_id_hash` preimage. When there is no escalation profile, these are absent, not `null`, as with the v0.8 `x402` member, and a stored `null` MUST be rejected.
+
+Before the job opens, its terms name the whole ladder and state whether disputes use arbitration, mediation, or neither. Where the job has an escalation profile, the contract pins its ladder through `escalation_hash`. A job that uses neither has no arbitrator rung and no mediator rung. Once a dispute starts, nobody can choose a ladder that was not named, add a rung or change the order of the rungs. A case can reach an arbitrator or a mediator only through a rung of that kind named in the ladder, so a job whose ladder has no arbitrator rung cannot be handed to an arbitrator, and a job whose ladder has no mediator rung cannot be handed to a mediator.
 
 ```json
 {
@@ -183,6 +185,20 @@ The escalation profile MAY declare `judge_value_cap`. When the deal value is abo
 
 Each rung's decision is a separate signed record. It MUST commit to the original verdict's `receipt_id`, `result_digest`, `contract_hash`, `escalation_hash`, the rung's position in the ladder, the rung's identity or key, and the decision. A panel record SHOULD also commit to each member's vote. A settler MUST reject a record whose committed values do not match the case, or that comes from a rung other than the one whose turn it is.
 
+### 7.5 Arbitration and mediation records
+
+**Sections 7.5 and 7.6 are non-normative, like the rest of this proposal.** They describe two separate kinds of records, following the discussion on [x402 #4324](https://github.com/x402-foundation/x402/issues/4324#issuecomment-8242383305). An arbiter service or a human can act as an arbitrator rung, and a mediator rung has the kind `mediator`.
+
+When it is an arbitrator rung's turn, the arbitrator signs a decision citing the verdict. The settler then signs a settlement record citing that decision and, after paying out, a payout receipt citing the settlement record. The [dispute-to-payout example](../examples/dispute-to-payout/) is a worked instance of this chain. In that example, the decision names the verdict by `original_receipt_id` and includes the delivery hash; the decision described here would also cite a digest of the full verdict.
+
+When it is a mediator rung's turn, the mediator signs a recommendation citing the verdict. The mediator does not decide for the parties. The recommendation carries the same commitments as a decision in section 7.4, with the proposed outcome in place of the decision. It settles only if the buyer and the seller both sign acceptances, as described in section 8.
+
+### 7.6 Citing earlier records
+
+Every arbitration and mediation record cites what it answers by `{id, digest}`, and the citing signature covers that citation. The arbitrator decision and the mediator recommendation each cite the verdict, whose `id` is its `receipt_id`. Each acceptance cites the recommendation. The settlement record cites the decision for arbitration, or both acceptances for mediation, and the payout receipt cites the settlement record. A settler rejects a citation whose `id` or `digest` does not match the cited record.
+
+The `digest` is `"sha256:"` followed by the lowercase hexadecimal SHA-256 of the JCS (RFC 8785) of the complete cited record, including its signature, as in the [dispute-to-payout example](../examples/dispute-to-payout/README.md#digests-and-signatures-of-the-marketplace-records).
+
 ## 8. Settlement
 
 The rules below apply only to contracts that pin an escalation profile. Other contracts keep verdict-format section 9 unchanged.
@@ -195,6 +211,14 @@ The rules below apply only to contracts that pin an escalation profile. Other co
 6. If a rung fails and there is no next rung, or nobody escalates within the window, the case is unresolved. It settles by the rung's fallback, or by the profile's `unresolved` rule if the rung names none: `refund_buyer`, `release_seller`, or `split` with a share in basis points. A 50/50 split, 5000 basis points, is the suggested default.
 7. If no delivery exists, an unresolved case is refunded to the buyer as FAIL / `OUTPUT_ABSENT`.
 8. Deals SHOULD choose fallbacks so that neither party gains by forcing INDETERMINATE or by stalling a rung.
+
+The arbitration and mediation records in section 7.5 use the same escalation window and the same `within_s` time for each rung. This description is non-normative.
+
+A mediator rung settles the contract only if the buyer and the seller each sign an acceptance citing the same recommendation, and the settler records both acceptances within that rung's `within_s` seconds. The settler then signs a settlement record citing both acceptances, carries out the agreed payout, and signs a payout receipt citing the settlement record. Two acceptances from the same party, acceptances of different recommendations, or an acceptance recorded at or after the end of the rung's time do not settle it.
+
+With one acceptance or none, the rung's time continues to run unchanged. When it ends without both acceptances, the mediator rung has missed its deadline. It hands the case to the next rung under rule 5 or, if there is no next rung, the case is unresolved and settles under rules 6 and 7.
+
+For a job that chose mediation, when the case ends as unresolved under rule 6, the settler can record one of the process codes from [section 5d proposed on x402 #4324](https://github.com/x402-foundation/x402/issues/4324#issuecomment-8220935466). The code is `not_redelivered` if the seller did not redeliver, `redelivered_not_checked` if the seller redelivered but no second verdict was issued, or `still_indeterminate` if a second verdict is also undecided, which is terminal. The code records why the case remained unresolved and does not change the fallback.
 
 ## 9. Security considerations
 
@@ -212,12 +236,12 @@ Pinning templates, models and rubrics makes a judge auditable. It does not make 
 
 The proposal assumes that signatures are unforgeable and signing keys are not stolen.
 
-## 10. Compatibility with v0.8
+## 10. Compatibility with v0.9
 
-- `program_hash`, the verdict format, check semantics and all v0.8 vectors are unchanged.
-- `deal_hash`, `mandate_hash`, `escalation_hash` and `judge_registry_hash` are optional and absent rather than `null` when unused, following the v0.8 rule for the `x402` member (verdict-format section 11.5). A deal that uses none of them produces v0.8 bytes.
+- `program_hash`, the verdict format, check semantics and all v0.9 vectors are unchanged.
+- `deal_hash`, `mandate_hash`, `escalation_hash` and `judge_registry_hash` are optional and absent rather than `null` when unused, following the v0.8 rule for the `x402` member (verdict-format section 11.5). A deal that uses none of them produces v0.9 bytes.
 - If `mandate_hash` or `escalation_hash` is added to a verdict, it is a new known `_ext.tactcode` field and an optional preimage member, present only when used.
-- The compiled program is an ordinary v0.8 program, so existing evaluators can run it.
+- The compiled program is an ordinary v0.9 program, so existing evaluators can run it.
 - The signed contract in the v0.8 worked vectors has a free-text `description` in its JSON part. Deals that adopt the deal language should drop it or replace it with a typed value in a later version, since changing it changes `contract_hash`.
 
 ## 11. Open questions
