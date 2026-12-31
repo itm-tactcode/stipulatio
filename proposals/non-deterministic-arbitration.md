@@ -191,11 +191,21 @@ Each rung's decision is a separate signed record. It MUST commit to the original
 
 When it is an arbitrator rung's turn, the arbitrator signs a decision citing the verdict. The settler then signs a settlement record citing that decision and, after paying out, a payout receipt citing the settlement record. The [dispute-to-payout example](../examples/dispute-to-payout/) is a worked instance of this chain. In that example, the decision names the verdict by `original_receipt_id` and includes the delivery hash; the decision described here would also cite a digest of the full verdict.
 
-When it is a mediator rung's turn, the mediator signs a recommendation citing the verdict. The mediator does not decide for the parties. The recommendation carries the same commitments as a decision in section 7.4, with the proposed outcome in place of the decision. It settles only if the buyer and the seller both sign acceptances, as described in section 8.
+The mediator does not decide for the parties. A mediator rung settles only with proof that the buyer and the seller, or the agents acting under their mandates, both consented to the same `payoutBps`. There are two forms of that proof.
+
+In the first form, when it is a mediator rung's turn, the mediator signs a recommendation citing the verdict. The recommendation carries the same commitments as a decision in section 7.4, with the proposed outcome in place of the decision. The buyer and the seller then both sign acceptances of the digest of that one recommendation.
+
+In the second form, the mediator makes no recommendation. The buyer and the seller each sign their own offer, and the two offers cross under a rules hash pinned in the job's terms before the job opens. A checker must be able to recompute `payoutBps` from the two offers and the rules hash, using the rules that match that hash. For example, the rules can say that the parties settle at the midpoint of the overlap between their offers. If the checker cannot recompute the value, or the recomputed value differs from the settlement record, the offers do not prove consent to that settlement. A settler rejects offers that do not cross, that name a different rules hash, or that come from two signers for the same party. When a mandated agent signs an offer, the mandate commitment (`mandate_hash` in section 4) is part of the proof.
+
+Crossed offers are portable only once they exist as records signed by the parties themselves, which a third party can check without the mediator's key. A mediator's signed settlement instruction alone does not give either party proof it can show a third party on its own.
+
+Both forms bind to the job id and the digest of the first INDETERMINATE verdict. Each acceptance and each offer carries both values under the party's signature, and the settlement record cites them together with the consent proof, as described in sections 7.6 and 8.
+
+If mediation closes without agreement, the mediator can sign an unresolved record. This record states only the fact that mediation under the job's terms closed without agreement and the time T at which it closed, apart from the fields needed to identify the job and the first INDETERMINATE verdict and to verify the mediator's signature. It does not name a side that declined or failed to appear, and it does not include or cite any offer or recommendation. The mediator may keep its reason, such as no overlap, a decline or a no-show, in a separate record of its own, which the mediator keeps private. Any special handling of a no-show is fixed in the terms before the job opens and cannot be added after mediation closes. Otherwise rule 5 of section 8 applies.
 
 ### 7.6 Citing earlier records
 
-Every arbitration and mediation record cites what it answers by `{id, digest}`, and the citing signature covers that citation. The arbitrator decision and the mediator recommendation each cite the verdict, whose `id` is its `receipt_id`. Each acceptance cites the recommendation. The settlement record cites the decision for arbitration, or both acceptances for mediation, and the payout receipt cites the settlement record. A settler rejects a citation whose `id` or `digest` does not match the cited record.
+Every arbitration and mediation record cites what it answers by `{id, digest}`, and the citing signature covers that citation. The arbitrator decision and the mediator recommendation each cite the verdict, whose `id` is its `receipt_id`. Each acceptance cites the recommendation and the first INDETERMINATE verdict. Each party's mediation offer cites the first INDETERMINATE verdict. The mediator's unresolved record also cites that verdict. The settlement record cites the decision for arbitration. For an agreed mediation, it cites the job id and the first INDETERMINATE verdict, and either both acceptances or both parties' crossed offers. A crossed-offer settlement also names the pinned rules hash, and the mandate commitment of each offer signed by a mandated agent. A settlement that records `mediation_unresolved` cites the mediator's unresolved record. The payout receipt cites the settlement record. A settler rejects a citation whose `id` or `digest` does not match the cited record.
 
 The `digest` is `"sha256:"` followed by the lowercase hexadecimal SHA-256 of the JCS (RFC 8785) of the complete cited record, including its signature, as in the [dispute-to-payout example](../examples/dispute-to-payout/README.md#digests-and-signatures-of-the-marketplace-records).
 
@@ -214,11 +224,22 @@ The rules below apply only to contracts that pin an escalation profile. Other co
 
 The arbitration and mediation records in section 7.5 use the same escalation window and the same `within_s` time for each rung. This description is non-normative.
 
-A mediator rung settles the contract only if the buyer and the seller each sign an acceptance citing the same recommendation, and the settler records both acceptances within that rung's `within_s` seconds. The settler then signs a settlement record citing both acceptances, carries out the agreed payout, and signs a payout receipt citing the settlement record. Two acceptances from the same party, acceptances of different recommendations, or an acceptance recorded at or after the end of the rung's time do not settle it.
+A mediator rung settles the contract only if the settler records one of the two forms of consent in section 7.5 within that rung's `within_s` seconds. Either the buyer and the seller each sign an acceptance citing the same recommendation by its digest, or they sign offers that cross under the pinned rules hash. Both forms bind to the job id and the digest of the first INDETERMINATE verdict. The settler then signs a settlement record citing that job id, that verdict and the consent proof: both acceptances, or both crossed offers with the rules hash and any mandate commitments. It carries out the agreed payout and signs a payout receipt citing the settlement record. Two acceptances from the same party, acceptances of different recommendations, or an acceptance or offer recorded at or after the end of the rung's time do not settle it.
 
-With one acceptance or none, the rung's time continues to run unchanged. When it ends without both acceptances, the mediator rung has missed its deadline. It hands the case to the next rung under rule 5 or, if there is no next rung, the case is unresolved and settles under rules 6 and 7.
+With one acceptance or none, and without a settled pair of crossed offers, the rung's time continues to run unchanged. When it ends without a valid consent proof, the mediator rung has missed its deadline. It hands the case to the next rung under rule 5 or, if there is no next rung, the case is unresolved and settles under rules 6 and 7. A mediator's unresolved record does not pause the client reclaim clock.
 
-For a job that chose mediation, when the case ends as unresolved under rule 6, the settler can record one of the process codes from [section 5d proposed on x402 #4324](https://github.com/x402-foundation/x402/issues/4324#issuecomment-8220935466). The code is `not_redelivered` if the seller did not redeliver, `redelivered_not_checked` if the seller redelivered but no second verdict was issued, or `still_indeterminate` if a second verdict is also undecided, which is terminal. The code records why the case remained unresolved and does not change the fallback.
+For a job that chose mediation, when the case ends as unresolved under rule 6, the settler can record one of the optional process codes below. The first three come from [section 5d proposed on x402 #4324](https://github.com/x402-foundation/x402/issues/4324#issuecomment-8220935466).
+
+| Process code | When it applies |
+| --- | --- |
+| `not_redelivered` | The seller did not redeliver. |
+| `redelivered_not_checked` | The seller redelivered but no second verdict was issued. |
+| `still_indeterminate` | A second verdict is also undecided, which is terminal. |
+| `mediation_unresolved` | Mediation closed without agreement, and the mediator's signed unresolved record (section 7.5) exists for the settler to cite by digest. The record is bound to the job id and the digest of the first INDETERMINATE verdict. |
+
+`mediation_unresolved` is for cases where the terms route an INDETERMINATE verdict to mediation. It applies only when that signed unresolved record exists and matches the job and the verdict. Without such a record, the settler uses one of the first three codes. A checker needs only the digest and the fact stated in the unresolved record to check this code, and the code reveals neither a declining side nor any offer or recommendation. The code records why the case remained unresolved and does not change the fallback. The client reclaim clock stays unpaused whichever code is recorded.
+
+Operators SHOULD hold digital deliveries in escrow together with the payment until the case ends. The buyer receives the delivery only when the seller is paid, whether in full or through a split. If the buyer is refunded in full, the operator withholds the delivery from the buyer. The rungs can still read the escrowed delivery to examine it.
 
 ## 9. Security considerations
 
@@ -228,7 +249,7 @@ For a job that chose mediation, when the case ends as unresolved under rule 6, t
 | Seller | Hides instructions for a judge in the delivery, or steers the buyer's agent into weak terms. Gains nothing from a deadline refund. |
 | Evaluator | Stalls, or signs for the wrong program, payment or profile. Can collude with a party. Caught by recomputation when the checks are deterministic. |
 | Relayer | Delays or drops a verdict or escalation request until a window closes, or replays an old record. |
-| Settler | Settles on a verdict for another payment or contract, applies the wrong deadline rule, settles a deal outside a mandate, or keeps a wrong tally. |
+| Settler | Settles on a verdict for another payment or contract, applies the wrong deadline rule, settles a deal outside a mandate, releases a digital delivery before the seller is paid, or keeps a wrong tally. |
 | Principal | A stolen principal key can sign or revoke mandates. One mandate spread over several settlers can exceed a period cap unless they share a tally. |
 | Rungs | Can be steered by injected text, swapped after signing, bribed, or silent past a deadline. Judges from one model family can share weaknesses. |
 
@@ -261,3 +282,5 @@ The proposal assumes that signatures are unforgeable and signing keys are not st
 13. Who maintains the judge template registry?
 14. How are negotiation messages signed and carried?
 15. What should settlement do when a recomputation proof shows a result that differs from the evaluator's signed verdict? For example, it could settle by the recomputed result, void the deal, or hand the case to a rung.
+16. When the parties sign several offers during mediation and more than one pair crosses, which pair does the settlement use?
+17. Does a settler that receives a mediator's unresolved record before the end of the mediator rung's time pass the case to the next rung immediately, or wait until that time ends?
